@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: prehistoric-fights
+    runtime: node
+    plan: starter
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.13.0
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: accounts
+      mountPath: /var/data
+      sizeGB: 1
