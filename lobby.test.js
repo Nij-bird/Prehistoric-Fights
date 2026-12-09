@@ -22,7 +22,9 @@ test('lobby authentication, dev authorization and championship lifecycle',async(
   assert.equal((await request('dev/end',{id:active[0].id},dev.cookie)).status,200);
   assert.equal((await request('championships',undefined,user.cookie)).body.championships.length,0);
   assert.equal((await request('dev/championships',{title:'Bad duration',hours:-1},dev.cookie)).status,400);
+  assert.equal((await request('fighter',{fighter:3},dev.cookie)).body.stats.fighter,3);const tankRoom=await request('create',{},dev.cookie);assert.equal(tankRoom.body.room.players[0].hp,1000);assert.equal(tankRoom.body.room.players[0].en,60);assert.equal((await request('fighter',{fighter:4},dev.cookie)).status,400);await request('leave',{},dev.cookie);
   assert.equal((await request('register',{name:'ORDINARY',password:'TemporaryPassword789'})).status,409);
  }finally{server.kill();await new Promise(r=>server.once('exit',r));rmSync(dir,{recursive:true,force:true})}
 });
+
 
