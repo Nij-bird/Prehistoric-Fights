@@ -22,9 +22,9 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(new URL('./public/index.html',import.meta.url)));return}
  if(!path.startsWith('/api/'))fail('Not found',404);
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
- if(req.method==='GET'&&path==='/api/me'){json({name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku67'});return}
+ if(req.method==='GET'&&path==='/api/me'){json({name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
  if(req.method==='GET'&&path==='/api/championships'){if(!user)fail('Log in first',401);json({championships:await db.championships()});return}
- if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku67')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
+ if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
  if(req.method==='GET'&&path==='/api/events'){
   if(!user)fail('Log in first',401);let set=streams.get(user.name)||new Set();if(set.size>=3)fail('Too many open game tabs',429);
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');set.add(res);streams.set(user.name,set);
@@ -50,15 +50,16 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(path==='/api/fighter'){if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose a valid fighter');const selected=await db.chooseFighter(user.name,b.fighter);if(selected!==b.fighter)fail('Your journey fighter is already chosen.',409);json({stats:await db.stats(user.name)});return}
  if(path.startsWith('/api/dev/')){
-  if(user.name!=='venku67')fail('Developer access only',403);
+  if(user.name!=='venku067')fail('Developer access only',403);
   if(path==='/api/dev/championships'){const title=String(b.title||'').trim(),hours=Number(b.hours);if(title.length<3||title.length>70||!Number.isFinite(hours)||hours<1||hours>168)fail('Enter a title (3–70 characters) and a duration of 1–168 hours.');await db.createChampionship(randomUUID(),title,Date.now()+hours*3600000,user.name);json({ok:true});return}
   if(path==='/api/dev/end'){if(typeof b.id!=='string'||b.id.length>60)fail('Invalid championship');await db.endChampionship(b.id);json({ok:true});return}
  }
  if(path==='/api/logout'){leave(user.name);if(token){await db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token));sessionCache.delete(hash(token))}res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(let stream of streams.get(user.name)||[])stream.end();json({ok:true});return}
  if(path==='/api/leave'){leave(user.name);json({ok:true});return}
  if(path==='/api/create'||path==='/api/join'){
-  if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose a fighter');if(membership.has(user.name))fail('Leave your current room first');
+  const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose your journey fighter first',409);b.fighter=profile.fighter;if(membership.has(user.name))fail('Leave your current room first');
   let r;if(path==='/api/create'){if(rooms.size>=100)fail('Server full',503);let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase()}while(rooms.has(code));r={id:randomUUID(),code,players:[],phase:'waiting',created:Date.now()};rooms.set(code,r)}else{r=rooms.get(String(b.code||'').toUpperCase());if(!r||r.players.length!==1||r.phase!=='waiting')fail('Room unavailable')}
   let index=r.players.length;r.players.push({name:user.name,a:actor(b.fighter,index?6:-6),input:blank(),last:Date.now()});membership.set(user.name,r.code);if(r.players.length===2)r.phase='playing';broadcast(r);json({code:r.code});return;
  }
@@ -84,4 +85,5 @@ let previous=performance.now();setInterval(()=>{
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 

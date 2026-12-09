@@ -25,6 +25,7 @@ export async function openStore(){
   if(kind==='postgres')await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column} INTEGER NOT NULL DEFAULT ${column==='rating'?1000:0}`);
   else{let {rows}=await query('SELECT * FROM users LIMIT 1');try{await query(`SELECT ${column} FROM users LIMIT 1`)}catch{await query(`ALTER TABLE users ADD COLUMN ${column} INTEGER NOT NULL DEFAULT ${column==='rating'?1000:0}`)}}
  }
+ if(kind==='postgres')await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS fighter INTEGER');else{try{await query('SELECT fighter FROM users LIMIT 1')}catch{await query('ALTER TABLE users ADD COLUMN fighter INTEGER')}}
  await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
@@ -33,7 +34,8 @@ export async function openStore(){
   createChampionship:async(id,title,ends,creator)=>query('INSERT INTO championships (id,title,starts,ends,created_by) VALUES (?,?,?,?,?)',[id,title,Date.now(),ends,creator]),
   endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
   prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
-  stats:async name=>(await query('SELECT name,wins,losses,draws,rating FROM users WHERE name=?',[name])).rows[0],
+  stats:async name=>(await query('SELECT name,wins,losses,draws,rating,fighter FROM users WHERE name=?',[name])).rows[0],
+  chooseFighter:async(name,fighter)=>{await query('UPDATE users SET fighter=? WHERE name=? AND fighter IS NULL',[fighter,name]);return (await query('SELECT fighter FROM users WHERE name=?',[name])).rows[0]?.fighter},
   recordResult:async(id,names,winner)=>transaction(async q=>{
    // Lock both profiles in a stable order; deduplicate results inside the transaction.
    for(let name of [...names].sort())await q('SELECT name FROM users WHERE name=?'+(kind==='postgres'?' FOR UPDATE':''),[name]);
@@ -44,4 +46,5 @@ export async function openStore(){
    for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=rating+? WHERE name=?',[won,lost,winner===null?1:0,i===0?delta:-delta,names[i]])}return true;
   })};
 }
+
 
