@@ -30,12 +30,13 @@ export async function openStore(){
  await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
+ if(kind==='postgres')await query('ALTER TABLE championships ADD COLUMN IF NOT EXISTS config TEXT');else{try{await query('SELECT config FROM championships LIMIT 1')}catch{await query('ALTER TABLE championships ADD COLUMN config TEXT')}}
  await query('CREATE TABLE IF NOT EXISTS update_ideas (id TEXT PRIMARY KEY,sender TEXT NOT NULL,body TEXT NOT NULL,submitted BIGINT NOT NULL)');
  return {kind,close,
   addUpdateIdea:async(id,sender,body)=>query('INSERT INTO update_ideas (id,sender,body,submitted) VALUES (?,?,?,?)',[id,sender,body,Date.now()]),
   updateIdeas:async(offset)=> (await query('SELECT id,sender,body,submitted FROM update_ideas ORDER BY submitted DESC,id DESC LIMIT 51 OFFSET ?',[offset])).rows,
-  championships:async()=> (await query('SELECT id,title,starts,ends FROM championships WHERE starts<=? AND ends>? ORDER BY starts DESC',[Date.now(),Date.now()])).rows,
-  createChampionship:async(id,title,ends,creator)=>query('INSERT INTO championships (id,title,starts,ends,created_by) VALUES (?,?,?,?,?)',[id,title,Date.now(),ends,creator]),
+  championships:async()=> (await query('SELECT id,title,starts,ends,created_by,config FROM championships WHERE starts<=? AND ends>? ORDER BY starts DESC',[Date.now(),Date.now()])).rows.map(c=>({...c,config:c.config?JSON.parse(c.config):null})),
+  createChampionship:async(id,title,ends,creator,config=null)=>query('INSERT INTO championships (id,title,starts,ends,created_by,config) VALUES (?,?,?,?,?,?)',[id,title,Date.now(),ends,creator,config?JSON.stringify(config):null]),
   endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
   prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
   stats:async name=>(await query('SELECT name,wins,losses,draws,rating,fighter FROM users WHERE name=?',[name])).rows[0],
@@ -55,6 +56,7 @@ export async function openStore(){
    for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=? WHERE name=?',[won,lost,winner===null?1:0,ratings[i]+(i===0?delta:-delta),names[i]])}return true;
   })};
 }
+
 
 
 

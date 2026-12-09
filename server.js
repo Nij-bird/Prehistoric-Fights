@@ -1,3 +1,4 @@
+import {championshipConfig,nearestOpponent,spawnFfa,stepFfa} from './championship.js';
 import http from 'node:http';
 import {readRelease} from './release.js';
 const GAME_RELEASE=readRelease();
@@ -22,12 +23,17 @@ function publishLobbyMessage(profile,message){
 const rooms=new Map(),membership=new Map(),streams=new Map(),watchStreams=new Map(),limits=new Map();const hash=t=>createHash('sha256').update(t).digest('hex');
 const blank=()=>({x:0,z:0,dash:false,ability:false});
 function emit(name,event){for(let res of streams.get(name)||[]){if(res.writableLength>200000){res.destroy();continue}res.write('data: '+JSON.stringify(event)+'\n\n')}}
-function snapshot(r){return {type:'match',id:r.id,code:r.code,host:r.host,phase:r.phase,winner:r.winner,statsStatus:r.statsStatus,championshipId:r.championshipId||null,championshipTitle:r.championshipTitle||null,players:r.players.map(p=>({name:p.name,...p.a,d:undefined}))}}
-function broadcast(r){let s=snapshot(r);r.players.forEach(p=>emit(p.name,s));const data='data: '+JSON.stringify({...s,type:'spectate'})+'\n\n';for(const res of r.watchers||[]){if(res.destroyed||res.writableEnded||res.writableLength>200000){res.destroy();continue}res.write(data)}}
+function snapshot(r){return {type:'match',id:r.id,code:r.code,host:r.host,phase:r.phase,winner:r.winner,statsStatus:r.statsStatus,mode:r.mode||'duel',arena:r.arena||null,playerLimit:r.mode==='ffa'?r.arena.playerLimit:2,championshipId:r.championshipId||null,championshipTitle:r.championshipTitle||null,players:r.players.map(p=>({name:p.name,...p.a,d:undefined}))}}
+function broadcast(r){let s=snapshot(r);r.players.filter(p=>!p.left).forEach(p=>emit(p.name,s));const data='data: '+JSON.stringify({...s,type:'spectate'})+'\n\n';for(const res of r.watchers||[]){if(res.destroyed||res.writableEnded||res.writableLength>200000){res.destroy();continue}res.write(data)}}
 function endWatching(r,message){for(const res of r.watchers||[]){if(res.destroyed||res.writableEnded)continue;res.write('data: '+JSON.stringify({type:'spectate_ended',message})+'\n\n');res.end()}}
-function liveBrief(r){return {id:r.id,code:r.code,championshipId:r.championshipId||null,championshipTitle:r.championshipTitle||null,viewers:r.watchers?.size||0,players:r.players.map(p=>({name:p.name,fighter:p.a.i}))}}
+function liveBrief(r){return {id:r.id,code:r.code,mode:r.mode||'duel',phase:r.phase,arena:r.arena||null,playerLimit:r.mode==='ffa'?r.arena.playerLimit:2,championshipId:r.championshipId||null,championshipTitle:r.championshipTitle||null,viewers:r.watchers?.size||0,players:r.players.map(p=>({name:p.name,fighter:p.a.i}))}}
 
-function leave(name){let code=membership.get(name),r=rooms.get(code);if(!r)return;if(r.phase==='waiting'&&r.host!==name){membership.delete(name);r.players=r.players.filter(p=>p.name!==name);emit(name,{type:'left',message:'You left the room.'});broadcast(r);return}membership.delete(name);r.players.forEach(p=>{membership.delete(p.name);emit(p.name,{type:'left',message:'Room closed. Create or join another room.'})});endWatching(r,'The room was closed.');rooms.delete(code)}
+function ensureFfaRoom(c){if(c?.config?.mode!=='ffa')return null;let room=[...rooms.values()].find(r=>r.mode==='ffa'&&r.championshipId===c.id);if(room)return room;let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase()}while(rooms.has(code));room={id:randomUUID(),code,host:c.created_by,mode:'ffa',arena:c.config,championshipId:c.id,championshipTitle:c.title,expires:Number(c.ends),phase:'waiting',players:[],created:Date.now()};rooms.set(code,room);return room}
+async function championshipListings(){return (await db.championships()).map(c=>({...c,room:c.config?.mode==='ffa'?liveBrief(ensureFfaRoom(c)):null}))}
+function closeFfaRoom(r,message){for(const p of r.players){if(membership.get(p.name)===r.code)membership.delete(p.name);if(!p.left)emit(p.name,{type:'left',message})}endWatching(r,message);rooms.delete(r.code)}
+async function startFfa(r){if(!r||r.mode!=='ffa')fail('Championship unavailable',404);if(r.phase==='playing')fail('The championship is already running.',409);if(r.players.filter(p=>!p.left).length<2)fail('Wait for at least two players.',409);if(r.expires<=Date.now())fail('This championship ended.',409);const members=r.players.filter(p=>!p.left),profiles=await Promise.all(members.map(p=>db.stats(p.name)));if(rooms.get(r.code)!==r||r.phase==='playing'||r.players.filter(p=>!p.left).length!==members.length||members.some(p=>!r.players.includes(p)))fail('Players changed. Try again.',409);r.players=members;r.id=randomUUID();r.players.forEach((p,i)=>{p.a={...spawnFfa(profiles[i].fighter,i,members.length,r.arena),name:p.name};p.input=blank();p.last=Date.now();delete p.biteStartedAt});r.phase='playing';r.winner=undefined;r.statsStatus='unranked';broadcast(r)}
+async function joinFfa(user,c,json){const r=ensureFfaRoom(c);if(!r)fail('This championship does not have an FFA arena.',409);if(membership.get(user.name)===r.code){json({code:r.code,room:snapshot(r)});return}if(r.phase!=='waiting'||r.arena.playerLimit!==null&&r.players.length>=r.arena.playerLimit){json({error:r.phase==='waiting'?'Championship is full.':'This championship has already started.',watchCode:r.code},409);return}const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose your fighter first.',409);if(membership.has(user.name))fail('Leave your current room first.',409);if(rooms.get(r.code)!==r||r.phase!=='waiting'||r.arena.playerLimit!==null&&r.players.length>=r.arena.playerLimit){json({error:'Championship is full or has started.',watchCode:r.code},409);return}r.players.push({name:user.name,a:{...spawnFfa(profile.fighter,r.players.length,r.players.length+1,r.arena),name:user.name},input:blank(),last:Date.now()});membership.set(user.name,r.code);broadcast(r);json({code:r.code,room:snapshot(r)})}
+function leave(name){let code=membership.get(name),r=rooms.get(code);if(!r)return;if(r.mode==='ffa'){membership.delete(name);const p=r.players.find(p=>p.name===name);if(p){if(r.phase==='playing'){p.left=true;p.a.hp=0;p.input=blank()}else r.players=r.players.filter(p=>p.name!==name)}emit(name,{type:'left',message:'You left the championship.'});broadcast(r);return}if(r.phase==='waiting'&&r.host!==name){membership.delete(name);r.players=r.players.filter(p=>p.name!==name);emit(name,{type:'left',message:'You left the room.'});broadcast(r);return}membership.delete(name);r.players.forEach(p=>{membership.delete(p.name);emit(p.name,{type:'left',message:'Room closed. Create or join another room.'})});endWatching(r,'The room was closed.');rooms.delete(code)}
 function limited(key,max,period=60000){let now=Date.now(),b=limits.get(key);if(!b||now>b.until){b={n:0,until:now+period};limits.set(key,b)}return ++b.n>max}
 function fail(message,status=400){throw Object.assign(Error(message),{status})}
 const server=http.createServer(async(req,res)=>{try{
@@ -41,16 +47,16 @@ const server=http.createServer(async(req,res)=>{try{
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
  if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
  if(req.method==='GET'&&path==='/api/room'){if(!user)fail('Log in first',401);const room=rooms.get(membership.get(user.name));json({room:room?snapshot(room):null});return}
- if(req.method==='GET'&&path==='/api/championships'){if(!user)fail('Log in first',401);json({championships:await db.championships()});return}
- if(req.method==='GET'&&path==='/api/live'){if(!user)fail('Log in first',401);const games=[...rooms.values()].filter(r=>r.phase==='playing').map(liveBrief),championships=(await db.championships()).map(c=>({id:c.id,title:c.title,games:games.filter(g=>g.championshipId===c.id)}));json({games,championships});return}
+ if(req.method==='GET'&&path==='/api/championships'){if(!user)fail('Log in first',401);json({championships:await championshipListings()});return}
+ if(req.method==='GET'&&path==='/api/live'){if(!user)fail('Log in first',401);await championshipListings();const games=[...rooms.values()].filter(r=>r.phase==='playing'||r.mode==='ffa').map(liveBrief),championships=(await db.championships()).map(c=>({id:c.id,title:c.title,games:games.filter(g=>g.championshipId===c.id)}));json({games,championships});return}
  if(req.method==='GET'&&path==='/api/watch-status'){
   if(!user)fail('Log in first',401);
   const code=new URL(req.url,'http://localhost').searchParams.get('code');
   const room=rooms.get(code);
-  json({available:!!room&&(room.phase!=='waiting'||room.players.length===2)});return;
+  json({available:!!room&&(room.mode==='ffa'||room.phase!=='waiting'||room.players.length===2)});return;
  }
  if(req.method==='GET'&&path==='/api/watch'){
-  if(!user)fail('Log in first',401);const own=rooms.get(membership.get(user.name));if(own?.phase==='playing')fail('Finish or leave your match before watching another.',409);const r=rooms.get(new URL(req.url,'http://localhost').searchParams.get('code')?.toUpperCase());if(!r||(r.phase==='waiting'&&r.players.length<2))fail('That game is no longer live.',404);let set=watchStreams.get(user.name)||new Set();if(set.size>=2)fail('Close another watching tab first.',429);
+  if(!user)fail('Log in first',401);const own=rooms.get(membership.get(user.name));if(own?.phase==='playing')fail('Finish or leave your match before watching another.',409);const r=rooms.get(new URL(req.url,'http://localhost').searchParams.get('code')?.toUpperCase());if(!r||(r.mode!=='ffa'&&r.phase==='waiting'&&r.players.length<2))fail('That game is no longer live.',404);let set=watchStreams.get(user.name)||new Set();if(set.size>=2)fail('Close another watching tab first.',429);
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.sessionHash=hash(token);res.viewerName=user.name;set.add(res);watchStreams.set(user.name,set);r.watchers??=new Set();const alreadyWatching=[...r.watchers].some(stream=>stream.viewerName===user.name&&!stream.destroyed);r.watchers.add(res);res.on('error',()=>res.destroy());res.write('data: '+updateEvent()+'\n\n');res.write('data: '+JSON.stringify({...snapshot(r),type:'spectate'})+'\n\n');if(!alreadyWatching)emitRoomEvent(r,{type:'viewer_joined',name:user.name,isDev:user.name==='venku067'});const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);r.watchers.delete(res);set.delete(res);if(!set.size)watchStreams.delete(user.name)});return;
  }
  if(req.method==='GET'&&path==='/api/update-ideas/inbox'){
@@ -61,7 +67,7 @@ const server=http.createServer(async(req,res)=>{try{
   const ideas=await db.updateIdeas(offset);
   json({ideas:ideas.slice(0,50),hasMore:ideas.length>50});return;
  }
- if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
+ if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await championshipListings(),rooms:rooms.size});return}
  if(req.method==='GET'&&path==='/api/events'){
   if(!user)fail('Log in first',401);let set=streams.get(user.name)||new Set();if(set.size>=3)fail('Too many open game tabs',429);
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');res.write('data: '+updateEvent()+'\n\n');res.sessionHash=hash(token);set.add(res);streams.set(user.name,set);
@@ -88,10 +94,15 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(path==='/api/championship/join'||path==='/api/championship/start'){
+  const c=(await db.championships()).find(c=>c.id===b.id);if(!c)fail('Championship unavailable.',404);
+  if(path.endsWith('/start')){if(user.name!==c.created_by&&user.name!=='venku067')fail('Only the host can start this championship.',403);await startFfa(ensureFfaRoom(c));json({ok:true});return}
+  await joinFfa(user,c,json);return;
+ }
  if(path==='/api/reaction'){
   const code=typeof b.code==='string'?b.code.toUpperCase():'',room=rooms.get(code);
   if(!room)fail('That room is no longer available.',404);
-  const participant=room.players.some(p=>p.name===user.name),viewer=[...room.watchers||[]].some(stream=>stream.viewerName===user.name&&!stream.destroyed&&!stream.writableEnded);
+  const participant=membership.get(user.name)===room.code&&room.players.some(p=>p.name===user.name&&!p.left),viewer=[...room.watchers||[]].some(stream=>stream.viewerName===user.name&&!stream.destroyed&&!stream.writableEnded);
   if(!participant&&!viewer)fail('Join or tune into this room to react.',403);
   if(!REACTIONS.has(b.emoji))fail('Choose one of the four reactions.');
   if(limited('reaction:'+user.name,6,5000))fail('Give reactions a moment to catch up.',429);
@@ -101,10 +112,10 @@ const server=http.createServer(async(req,res)=>{try{
   const profile=await db.stats(user.name);
   if(!profile)fail('Log in first',401);
   let message;
-  if(b.invite===true){
+  if(typeof b.championshipId==='string'){const c=(await db.championships()).find(c=>c.id===b.championshipId&&c.config?.mode==='ffa');if(!c)fail('Championship unavailable.',404);message={championshipId:c.id,championshipTitle:c.title};}else if(b.invite===true){
    const room=rooms.get(membership.get(user.name));
    if(!room||room.host!==user.name||room.phase!=='waiting')fail('Create a waiting room to share an invite.',409);
-   message={code:room.code};
+   message=room.mode==='ffa'?{championshipId:room.championshipId,championshipTitle:room.championshipTitle}:{code:room.code};
   }else{
    const text=typeof b.text==='string'?b.text.trim():'';
    if(!text||text.length>300)fail('Enter a message of 1–300 characters.');
@@ -136,21 +147,21 @@ const server=http.createServer(async(req,res)=>{try{
 
  if(path.startsWith('/api/dev/')){
   if(user.name!=='venku067')fail('Developer access only',403);
-  if(path==='/api/dev/championships'){const title=String(b.title||'').trim(),hours=Number(b.hours);if(title.length<3||title.length>70||!Number.isFinite(hours)||hours<1||hours>168)fail('Enter a title (3–70 characters) and a duration of 1–168 hours.');await db.createChampionship(randomUUID(),title,Date.now()+hours*3600000,user.name);json({ok:true});return}
-  if(path==='/api/dev/end'){if(typeof b.id!=='string'||b.id.length>60)fail('Invalid championship');await db.endChampionship(b.id);json({ok:true});return}
+  if(path==='/api/dev/championships'){const title=String(b.title||'').trim(),hours=Number(b.hours);if(title.length<3||title.length>70||!Number.isFinite(hours)||hours<1||hours>168)fail('Enter a title (3–70 characters) and a duration of 1–168 hours.');const id=randomUUID(),config=b.type===undefined?null:championshipConfig(b);await db.createChampionship(id,title,Date.now()+hours*3600000,user.name,config);if(config){const c=(await db.championships()).find(c=>c.id===id);ensureFfaRoom(c);if(b.sendChat===true)publishLobbyMessage(await db.stats(user.name),{championshipId:id,championshipTitle:title})}for(const name of streams.keys())emit(name,{type:'championships_changed'});json({ok:true,id});return}
+  if(path==='/api/dev/end'){if(typeof b.id!=='string'||b.id.length>60)fail('Invalid championship');await db.endChampionship(b.id);for(const r of rooms.values())if(r.mode==='ffa'&&r.championshipId===b.id)closeFfaRoom(r,'The championship ended.');json({ok:true});return}
  }
  if(path==='/api/logout'){leave(user.name);if(token){await db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token));sessionCache.delete(hash(token))}res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(let stream of [...streams.get(user.name)||[],...watchStreams.get(user.name)||[]])stream.end();json({ok:true});return}
  if(path==='/api/leave'){leave(user.name);json({ok:true});return}
- if(path==='/api/room/championship'){const r=rooms.get(membership.get(user.name));if(!r)fail('Join a room first',404);if(r.host!==user.name)fail('Only the host can do that',403);if(r.phase==='playing')fail('Wait until the match finishes.',409);const c=b.id?(await db.championships()).find(c=>c.id===b.id):null;if(b.id&&!c)fail('Choose an active championship');if(rooms.get(r.code)!==r||r.phase==='playing')fail('Room changed. Try again.',409);r.championshipId=c?.id||null;r.championshipTitle=c?.title||null;broadcast(r);json({room:snapshot(r)});return}
+ if(path==='/api/room/championship'){const r=rooms.get(membership.get(user.name));if(!r)fail('Join a room first',404);if(r.host!==user.name)fail('Only the host can do that',403);if(r.phase==='playing')fail('Wait until the match finishes.',409);if(r.mode==='ffa')fail('FFA championships keep their own arena settings.',409);const c=b.id?(await db.championships()).find(c=>c.id===b.id):null;if(b.id&&!c)fail('Choose an active championship');if(c?.config?.mode==='ffa')fail('Join the FFA championship directly.',409);if(rooms.get(r.code)!==r||r.phase==='playing')fail('Room changed. Try again.',409);r.championshipId=c?.id||null;r.championshipTitle=c?.title||null;broadcast(r);json({room:snapshot(r)});return}
  if(path==='/api/room/start'){
-  const room=rooms.get(membership.get(user.name));if(!room)fail('Join a room first',404);if(room.host!==user.name)fail('Only the host can do that',403);if(room.phase==='playing')fail('The match is already running',409);
+  const room=rooms.get(membership.get(user.name));if(!room)fail('Join a room first',404);if(room.host!==user.name)fail('Only the host can do that',403);if(room.mode==='ffa'){await startFfa(room);json({room:snapshot(room)});return}if(room.phase==='playing')fail('The match is already running',409);
   if(room.players.length!==2)fail('Wait for a second player before starting',409);if(['saving','retrying'].includes(room.statsStatus))fail('Saving the previous result. Try again shortly.',409);
   if(room.championshipId&&!(await db.championships()).some(c=>c.id===room.championshipId))fail('That championship ended. Choose another event or a regular game.',409);const players=room.players.slice(),profiles=await Promise.all(players.map(p=>db.stats(p.name)));if(rooms.get(room.code)!==room||room.phase==='playing'||room.players.length!==2||room.players.some((p,i)=>p!==players[i]))fail('Room changed. Try again.',409);room.id=randomUUID();room.players.forEach((p,i)=>{p.a=actor(profiles[i].fighter,i?6:-6);p.input=blank();p.last=Date.now()});room.phase='playing';room.winner=undefined;room.statsStatus=undefined;
   broadcast(room);json({room:snapshot(room)});return;
  }
  if(path==='/api/create'||path==='/api/join'){
   const requestedRoom=path==='/api/join'?rooms.get(String(b.code||'').trim().toUpperCase()):null;
-  if(path==='/api/join'&&!requestedRoom)fail('Room unavailable',404);
+  if(path==='/api/join'&&!requestedRoom)fail('Room unavailable',404);if(requestedRoom?.mode==='ffa'){const c=(await db.championships()).find(c=>c.id===requestedRoom.championshipId);if(!c)fail('Championship unavailable.',404);await joinFfa(user,c,json);return}
   if(requestedRoom?.players.length>=2&&!requestedRoom.players.some(p=>p.name===user.name)){json({error:'Room is full.',watchCode:requestedRoom.code},409);return}
   const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose your journey fighter first',409);b.fighter=profile.fighter;if(membership.has(user.name))fail('Leave your current room first');
   if(path==='/api/join'&&requestedRoom.players.length>=2){json({error:'Room is full.',watchCode:requestedRoom.code},409);return}
@@ -161,7 +172,7 @@ const server=http.createServer(async(req,res)=>{try{
   const r=rooms.get(membership.get(user.name)),p=r?.players.find(p=>p.name===user.name);if(!p)fail('Join a room first');
   p.last=Date.now();p.input={x:Math.max(-1,Math.min(1,Number(b.x)||0)),z:Math.max(-1,Math.min(1,Number(b.z)||0)),dash:p.input.dash||b.dash===true,dashX:p.input.dash?p.input.dashX:Math.max(-1,Math.min(1,Number(b.dashX??b.x)||0)),dashZ:p.input.dash?p.input.dashZ:Math.max(-1,Math.min(1,Number(b.dashZ??b.z)||0)),ability:p.input.ability||b.ability===true};
   // Use receipt times, never client-supplied durations, for hold/release timing.
-  if(r.phase==='playing')for(const action of (Array.isArray(b.biteActions)?b.biteActions:[]).slice(0,4)){const other=r.players.find(v=>v!==p)?.a;if(!other)break;if(action==='start'){const was=p.a.bite;attack(p.a,other,true);if(!was&&p.a.bite)p.biteStartedAt=performance.now()}else if(action==='release'){if(p.a.bite&&p.biteStartedAt!==undefined)p.a.bite.elapsed=Math.max(0,(performance.now()-p.biteStartedAt)/1000);attack(p.a,other,false);delete p.biteStartedAt}else if(action==='cancel'){cancelBite(p.a);delete p.biteStartedAt}}
+  if(r.phase==='playing')for(const action of (Array.isArray(b.biteActions)?b.biteActions:[]).slice(0,4)){const other=r.mode==='ffa'?nearestOpponent(p.a,r.players.map(v=>v.a)):r.players.find(v=>v!==p)?.a;if(!other)break;if(action==='start'){const was=p.a.bite;attack(p.a,other,true);if(!was&&p.a.bite){p.biteStartedAt=performance.now();p.a.targetName=other.name}}else if(action==='release'){if(p.a.bite&&p.biteStartedAt!==undefined)p.a.bite.elapsed=Math.max(0,(performance.now()-p.biteStartedAt)/1000);attack(p.a,other,false);delete p.biteStartedAt}else if(action==='cancel'){cancelBite(p.a);delete p.biteStartedAt}}
   json({ok:true});return;
  }
  fail('Not found',404);
@@ -170,6 +181,10 @@ async function saveResult(r,attempt=0){try{await db.recordResult(r.id,r.players.
 let previous=performance.now();setInterval(()=>{
  const now=performance.now(),dt=Math.min((now-previous)/1000,.1);previous=now;
  for(let r of rooms.values()){
+  if(r.mode==='ffa'){
+   if(Date.now()>r.expires){closeFfaRoom(r,'The championship ended.');continue}
+   if(r.phase==='playing'){for(const p of r.players)if(!p.left&&Date.now()-p.last>30000){p.left=true;p.a.hp=0;membership.delete(p.name);emit(p.name,{type:'left',message:'You left the championship after inactivity.'})}stepFfa(r,dt,now)}broadcast(r);continue;
+  }
   if(r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));endWatching(r,'Room ended after player inactivity.');rooms.delete(r.code);continue}
   if(r.phase==='playing'){
    for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt,r.players[1-i].a);if(a.bite&&p.biteStartedAt!==undefined)a.bite.elapsed=Math.max(0,(now-p.biteStartedAt)/1000);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a,k.dashX,k.dashZ);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
@@ -182,6 +197,7 @@ let previous=performance.now();setInterval(()=>{
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 
 
 
