@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {openStore,RATING_RULE} from './storage.js';
 import {randomUUID,randomBytes,scrypt as scryptCallback,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
-import {D,actor,move,attack,ability} from './game.js';
+import {D,actor,move,attack,ability,dash,tickCombat,faceOpponent} from './game.js';
 const scrypt=promisify(scryptCallback),db=await openStore();
 const sessionCache=new Map();
 const rooms=new Map(),membership=new Map(),streams=new Map(),limits=new Map();const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -84,7 +84,7 @@ const server=http.createServer(async(req,res)=>{try{
  }
  if(path==='/api/input'){
   const r=rooms.get(membership.get(user.name)),p=r?.players.find(p=>p.name===user.name);if(!p)fail('Join a room first');
-  p.last=Date.now();p.input={x:Math.max(-1,Math.min(1,Number(b.x)||0)),z:Math.max(-1,Math.min(1,Number(b.z)||0)),dash:b.dash===true,attack:b.attack===true,ability:p.input.ability||b.ability===true};json({ok:true});return;
+  p.last=Date.now();p.input={x:Math.max(-1,Math.min(1,Number(b.x)||0)),z:Math.max(-1,Math.min(1,Number(b.z)||0)),dash:p.input.dash||b.dash===true,attack:p.input.attack||b.attack===true,ability:p.input.ability||b.ability===true};json({ok:true});return;
  }
  fail('Not found',404);
  }catch(e){if(!res.headersSent){res.writeHead(e.status||500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.status?e.message:'Server error'}))}else res.end()}});
@@ -94,9 +94,9 @@ let previous=performance.now();setInterval(()=>{
  for(let r of rooms.values()){
   if(r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));rooms.delete(r.code);continue}
   if(r.phase==='playing'){
-   for(let p of r.players){let a=p.a;a.cd=Math.max(0,a.cd-dt);a.buff=Math.max(0,a.buff-dt);a.swing=Math.max(0,a.swing-dt);a.hurt=Math.max(0,a.hurt-dt);let k=Date.now()-p.last>500?blank():p.input;move(a,k.x,k.z,dt,k.dash);if(k.ability){ability(a);p.input.ability=false}}
+   for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
    const [a,b]=r.players.map(p=>p.a),dist=Math.hypot(a.x-b.x,a.z-b.z);if(dist<2.15&&dist>.0001){let dx=(a.x-b.x)/dist*(2.15-dist)/2,dz=(a.z-b.z)/dist*(2.15-dist)/2;a.x+=dx;a.z+=dz;b.x-=dx;b.z-=dz}
-   for(let i=0;i<2;i++)if(r.players[i].input.attack&&Date.now()-r.players[i].last<500)attack(r.players[i].a,r.players[1-i].a);
+   for(let i=0;i<2;i++){if(r.players[i].input.attack&&Date.now()-r.players[i].last<500)attack(r.players[i].a,r.players[1-i].a);r.players[i].input.attack=false}
    if(a.hp<=0||b.hp<=0){r.phase='finished';let shareA=a.hp/a.d.hp,shareB=b.hp/b.d.hp;r.winner=Math.abs(shareA-shareB)<1e-9?null:r.players[shareA>shareB?0:1].name;r.statsStatus='saving';saveResult(r)}
   }
   broadcast(r);

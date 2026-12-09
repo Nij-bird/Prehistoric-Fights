@@ -1,6 +1,6 @@
 # Prehistoric Fights Online — Free Render + Supabase
 
-Live private 1v1 rooms, username/password accounts, all three fighters, offline CPU mode, saved wins/losses/draws and Elo ratings (starting at 1000). WASD move, hold J dash, Space attack, L ability.
+Live private 1v1 rooms, username/password accounts, all three fighters, offline CPU mode, saved wins/losses/draws and Elo ratings (starting at 1000). WASD moves independently of smooth opponent-facing turns. Tap J for a 3-unit forward dash (8 energy, 2-second reload). Tap Space to wind up, then tap again in the green bite window to hit; time to the center remains 6 / sqrt(effective speed). Aim stops tracking during the windup, but movement remains available. The window narrows near the 3.65-unit range limit and is the same width for every fighter at the same distance. Both HUD panels show bite timing and dash reload. L uses the ability. Walking costs no energy; standing still regenerates 5 per second; starting a bite costs 10% of maximum energy.
 
 ## Set up
 
