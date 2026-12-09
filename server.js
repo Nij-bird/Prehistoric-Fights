@@ -1,4 +1,8 @@
 import http from 'node:http';
+import {readRelease} from './release.js';
+const GAME_RELEASE=readRelease();
+const updateEvent=()=>JSON.stringify({type:'game_update',...GAME_RELEASE});
+const htmlAttribute=value=>value.replaceAll('&','&amp;').replaceAll(String.fromCharCode(34),'&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 import {readFileSync} from 'node:fs';
 import {openStore,RATING_RULE} from './storage.js';
 import {randomUUID,randomBytes,scrypt as scryptCallback,timingSafeEqual,createHash} from 'node:crypto';
@@ -21,8 +25,9 @@ const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
  const path=new URL(req.url,'http://localhost').pathname;
  const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
+ if(req.method==='GET'&&path==='/api/update'){json(GAME_RELEASE);return}
  if(path==='/health'){res.end('ok');return}
- if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(new URL('./public/index.html',import.meta.url)));return}
+ if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(readFileSync(new URL('./public/index.html',import.meta.url),'utf8').replace('</head>','<meta name="game-build" content="'+htmlAttribute(GAME_RELEASE.id)+'"></head>'));return}
  if(!path.startsWith('/api/'))fail('Not found',404);
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
  if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
@@ -31,12 +36,12 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/api/live'){if(!user)fail('Log in first',401);const games=[...rooms.values()].filter(r=>r.phase==='playing').map(liveBrief),championships=(await db.championships()).map(c=>({id:c.id,title:c.title,games:games.filter(g=>g.championshipId===c.id)}));json({games,championships});return}
  if(req.method==='GET'&&path==='/api/watch'){
   if(!user)fail('Log in first',401);const own=rooms.get(membership.get(user.name));if(own?.phase==='playing')fail('Finish or leave your match before watching another.',409);const r=rooms.get(new URL(req.url,'http://localhost').searchParams.get('code')?.toUpperCase());if(!r||!['playing','finished'].includes(r.phase))fail('That game is no longer live.',404);let set=watchStreams.get(user.name)||new Set();if(set.size>=2)fail('Close another watching tab first.',429);
-  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.sessionHash=hash(token);set.add(res);watchStreams.set(user.name,set);r.watchers??=new Set();r.watchers.add(res);res.on('error',()=>res.destroy());res.write('data: '+JSON.stringify({...snapshot(r),type:'spectate'})+'\n\n');const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);r.watchers.delete(res);set.delete(res);if(!set.size)watchStreams.delete(user.name)});return;
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.sessionHash=hash(token);set.add(res);watchStreams.set(user.name,set);r.watchers??=new Set();r.watchers.add(res);res.on('error',()=>res.destroy());res.write('data: '+updateEvent()+'\n\n');res.write('data: '+JSON.stringify({...snapshot(r),type:'spectate'})+'\n\n');const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);r.watchers.delete(res);set.delete(res);if(!set.size)watchStreams.delete(user.name)});return;
  }
  if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
  if(req.method==='GET'&&path==='/api/events'){
   if(!user)fail('Log in first',401);let set=streams.get(user.name)||new Set();if(set.size>=3)fail('Too many open game tabs',429);
-  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');res.sessionHash=hash(token);set.add(res);streams.set(user.name,set);
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');res.write('data: '+updateEvent()+'\n\n');res.sessionHash=hash(token);set.add(res);streams.set(user.name,set);
   const room=rooms.get(membership.get(user.name));if(room)res.write('data: '+JSON.stringify(snapshot(room))+'\n\n');
   const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);set.delete(res);if(!set.size)streams.delete(user.name)});return;
  }
