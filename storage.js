@@ -7,7 +7,7 @@ export async function openStore(){
   for(const key of ['sslmode','sslcert','sslkey','sslrootcert'])url.searchParams.delete(key);
   const pool=new Pool({connectionString:url.toString(),max:3,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,ssl:{rejectUnauthorized:true,...(process.env.DATABASE_CA_CERT?{ca:process.env.DATABASE_CA_CERT.replaceAll('\\n','\n')}:{})}});
   pool.on('error',()=>console.error('Database connection interrupted; reconnecting on next request.'));
-  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
+  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
   query=async(sql,args=[])=>{let r=await pool.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}};
   transaction=async fn=>{let c=await pool.connect();try{await c.query('BEGIN');let r=await fn(async(sql,args=[])=>{let r=await c.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}});await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
   await pool.query('CREATE SCHEMA IF NOT EXISTS pf_private');
@@ -27,7 +27,12 @@ export async function openStore(){
  }
  await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
- return {kind,close,prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
+ await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
+ return {kind,close,
+  championships:async()=> (await query('SELECT id,title,starts,ends FROM championships WHERE starts<=? AND ends>? ORDER BY starts DESC',[Date.now(),Date.now()])).rows,
+  createChampionship:async(id,title,ends,creator)=>query('INSERT INTO championships (id,title,starts,ends,created_by) VALUES (?,?,?,?,?)',[id,title,Date.now(),ends,creator]),
+  endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
+  prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
   stats:async name=>(await query('SELECT name,wins,losses,draws,rating FROM users WHERE name=?',[name])).rows[0],
   recordResult:async(id,names,winner)=>transaction(async q=>{
    // Lock both profiles in a stable order; deduplicate results inside the transaction.
@@ -39,3 +44,4 @@ export async function openStore(){
    for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=rating+? WHERE name=?',[won,lost,winner===null?1:0,i===0?delta:-delta,names[i]])}return true;
   })};
 }
+
