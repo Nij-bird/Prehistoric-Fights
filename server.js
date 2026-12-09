@@ -11,6 +11,8 @@ import {D,actor,move,attack,ability,dash,tickCombat,faceOpponent,cancelBite} fro
 const scrypt=promisify(scryptCallback),db=await openStore();
 const sessionCache=new Map();
 const lobbyChat=[];
+const REACTIONS=new Set(['💩','🥀','🥸','😋']);
+function emitRoomEvent(room,event){const data='data: '+JSON.stringify({...event,code:room.code})+'\n\n';for(const p of room.players)emit(p.name,{...event,code:room.code});for(const res of room.watchers||[]){if(res.destroyed||res.writableEnded||res.writableLength>200000){res.destroy();continue}res.write(data)}}
 function publishLobbyMessage(profile,message){
  const entry={id:randomUUID(),name:profile.name,rating:profile.rating,...message};
  lobbyChat.push(entry);
@@ -49,7 +51,7 @@ const server=http.createServer(async(req,res)=>{try{
  }
  if(req.method==='GET'&&path==='/api/watch'){
   if(!user)fail('Log in first',401);const own=rooms.get(membership.get(user.name));if(own?.phase==='playing')fail('Finish or leave your match before watching another.',409);const r=rooms.get(new URL(req.url,'http://localhost').searchParams.get('code')?.toUpperCase());if(!r||(r.phase==='waiting'&&r.players.length<2))fail('That game is no longer live.',404);let set=watchStreams.get(user.name)||new Set();if(set.size>=2)fail('Close another watching tab first.',429);
-  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.sessionHash=hash(token);set.add(res);watchStreams.set(user.name,set);r.watchers??=new Set();r.watchers.add(res);res.on('error',()=>res.destroy());res.write('data: '+updateEvent()+'\n\n');res.write('data: '+JSON.stringify({...snapshot(r),type:'spectate'})+'\n\n');const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);r.watchers.delete(res);set.delete(res);if(!set.size)watchStreams.delete(user.name)});return;
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.sessionHash=hash(token);res.viewerName=user.name;set.add(res);watchStreams.set(user.name,set);r.watchers??=new Set();const alreadyWatching=[...r.watchers].some(stream=>stream.viewerName===user.name&&!stream.destroyed);r.watchers.add(res);res.on('error',()=>res.destroy());res.write('data: '+updateEvent()+'\n\n');res.write('data: '+JSON.stringify({...snapshot(r),type:'spectate'})+'\n\n');if(!alreadyWatching)emitRoomEvent(r,{type:'viewer_joined',name:user.name,isDev:user.name==='venku067'});const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);r.watchers.delete(res);set.delete(res);if(!set.size)watchStreams.delete(user.name)});return;
  }
  if(req.method==='GET'&&path==='/api/update-ideas/inbox'){
   if(!user)fail('Log in first',401);
@@ -86,6 +88,15 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(path==='/api/reaction'){
+  const code=typeof b.code==='string'?b.code.toUpperCase():'',room=rooms.get(code);
+  if(!room)fail('That room is no longer available.',404);
+  const participant=room.players.some(p=>p.name===user.name),viewer=[...room.watchers||[]].some(stream=>stream.viewerName===user.name&&!stream.destroyed&&!stream.writableEnded);
+  if(!participant&&!viewer)fail('Join or tune into this room to react.',403);
+  if(!REACTIONS.has(b.emoji))fail('Choose one of the four reactions.');
+  if(limited('reaction:'+user.name,6,5000))fail('Give reactions a moment to catch up.',429);
+  emitRoomEvent(room,{type:'reaction',emoji:b.emoji,name:user.name,isDev:user.name==='venku067'});json({ok:true},201);return;
+ }
  if(path==='/api/lobby-chat'){
   const profile=await db.stats(user.name);
   if(!profile)fail('Log in first',401);
@@ -171,6 +182,7 @@ let previous=performance.now();setInterval(()=>{
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 
 
 
