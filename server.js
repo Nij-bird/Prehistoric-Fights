@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {openStore,RATING_RULE} from './storage.js';
 import {randomUUID,randomBytes,scrypt as scryptCallback,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
-import {D,actor,move,attack,ability,dash,tickCombat,faceOpponent} from './game.js';
+import {D,actor,move,attack,ability,dash,tickCombat,faceOpponent,cancelBite} from './game.js';
 const scrypt=promisify(scryptCallback),db=await openStore();
 const sessionCache=new Map();
 const rooms=new Map(),membership=new Map(),streams=new Map(),limits=new Map();const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -63,7 +63,8 @@ const server=http.createServer(async(req,res)=>{try{
   for(const stream of streams.get(user.name)||[])if(stream.sessionHash!==currentSession){stream.write('data: '+JSON.stringify({type:'session_revoked'})+'\n\n');stream.end()}
   json({ok:true});return;
  }
- if(path==='/api/fighter'){if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose a valid fighter');const selected=await db.chooseFighter(user.name,b.fighter);if(selected!==b.fighter)fail('Your journey fighter is already chosen.',409);json({stats:await db.stats(user.name)});return}
+ if(path==='/api/fighter'){if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose a valid fighter');const room=rooms.get(membership.get(user.name));if(room?.phase==='playing')fail('Finish or leave your match before changing fighter.',409);await db.chooseFighter(user.name,b.fighter);if(room&&rooms.get(room.code)===room&&room.phase==='waiting'){const i=room.players.findIndex(p=>p.name===user.name);if(i>=0){room.players[i].a=actor(b.fighter,i?6:-6);broadcast(room)}}const stats=await db.stats(user.name);emit(user.name,{type:'profile',stats});json({stats});return}
+
  if(path.startsWith('/api/dev/')){
   if(user.name!=='venku067')fail('Developer access only',403);
   if(path==='/api/dev/championships'){const title=String(b.title||'').trim(),hours=Number(b.hours);if(title.length<3||title.length>70||!Number.isFinite(hours)||hours<1||hours>168)fail('Enter a title (3–70 characters) and a duration of 1–168 hours.');await db.createChampionship(randomUUID(),title,Date.now()+hours*3600000,user.name);json({ok:true});return}
@@ -74,7 +75,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(path==='/api/room/start'){
   const room=rooms.get(membership.get(user.name));if(!room)fail('Join a room first',404);if(room.host!==user.name)fail('Only the host can do that',403);if(room.phase==='playing')fail('The match is already running',409);
   if(room.players.length!==2)fail('Wait for a second player before starting',409);if(['saving','retrying'].includes(room.statsStatus))fail('Saving the previous result. Try again shortly.',409);
-  room.id=randomUUID();room.players.forEach((p,i)=>{p.a=actor(p.a.i,i?6:-6);p.input=blank();p.last=Date.now()});room.phase='playing';room.winner=undefined;room.statsStatus=undefined;
+  const players=room.players.slice(),profiles=await Promise.all(players.map(p=>db.stats(p.name)));if(rooms.get(room.code)!==room||room.phase==='playing'||room.players.length!==2||room.players.some((p,i)=>p!==players[i]))fail('Room changed. Try again.',409);room.id=randomUUID();room.players.forEach((p,i)=>{p.a=actor(profiles[i].fighter,i?6:-6);p.input=blank();p.last=Date.now()});room.phase='playing';room.winner=undefined;room.statsStatus=undefined;
   broadcast(room);json({room:snapshot(room)});return;
  }
  if(path==='/api/create'||path==='/api/join'){
@@ -86,7 +87,7 @@ const server=http.createServer(async(req,res)=>{try{
   const r=rooms.get(membership.get(user.name)),p=r?.players.find(p=>p.name===user.name);if(!p)fail('Join a room first');
   p.last=Date.now();p.input={x:Math.max(-1,Math.min(1,Number(b.x)||0)),z:Math.max(-1,Math.min(1,Number(b.z)||0)),dash:p.input.dash||b.dash===true,dashX:p.input.dash?p.input.dashX:Math.max(-1,Math.min(1,Number(b.dashX??b.x)||0)),dashZ:p.input.dash?p.input.dashZ:Math.max(-1,Math.min(1,Number(b.dashZ??b.z)||0)),ability:p.input.ability||b.ability===true};
   // Use receipt times, never client-supplied durations, for hold/release timing.
-  if(r.phase==='playing')for(const action of (Array.isArray(b.biteActions)?b.biteActions:[]).slice(0,4)){const other=r.players.find(v=>v!==p)?.a;if(!other)break;if(action==='start'){const was=p.a.bite;attack(p.a,other,true);if(!was&&p.a.bite)p.biteStartedAt=performance.now()}else if(action==='release'){if(p.a.bite&&p.biteStartedAt!==undefined)p.a.bite.elapsed=Math.max(0,(performance.now()-p.biteStartedAt)/1000);attack(p.a,other,false);delete p.biteStartedAt}else if(action==='cancel'){p.a.bite=null;p.a.biteResult='Cancelled';delete p.biteStartedAt}}
+  if(r.phase==='playing')for(const action of (Array.isArray(b.biteActions)?b.biteActions:[]).slice(0,4)){const other=r.players.find(v=>v!==p)?.a;if(!other)break;if(action==='start'){const was=p.a.bite;attack(p.a,other,true);if(!was&&p.a.bite)p.biteStartedAt=performance.now()}else if(action==='release'){if(p.a.bite&&p.biteStartedAt!==undefined)p.a.bite.elapsed=Math.max(0,(performance.now()-p.biteStartedAt)/1000);attack(p.a,other,false);delete p.biteStartedAt}else if(action==='cancel'){cancelBite(p.a);delete p.biteStartedAt}}
   json({ok:true});return;
  }
  fail('Not found',404);
@@ -97,9 +98,9 @@ let previous=performance.now();setInterval(()=>{
  for(let r of rooms.values()){
   if(r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));rooms.delete(r.code);continue}
   if(r.phase==='playing'){
-   for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a,k.dashX,k.dashZ);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
+   for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt);if(a.bite&&p.biteStartedAt!==undefined)a.bite.elapsed=Math.max(0,(now-p.biteStartedAt)/1000);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a,k.dashX,k.dashZ);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
    const [a,b]=r.players.map(p=>p.a),dist=Math.hypot(a.x-b.x,a.z-b.z);if(dist<2.15&&dist>.0001){let dx=(a.x-b.x)/dist*(2.15-dist)/2,dz=(a.z-b.z)/dist*(2.15-dist)/2;a.x+=dx;a.z+=dz;b.x-=dx;b.z-=dz}
-   for(let p of r.players)if(Date.now()-p.last>500&&p.a.bite){p.a.bite=null;p.a.biteResult='Cancelled';delete p.biteStartedAt}
+   for(let p of r.players)if(Date.now()-p.last>500&&p.a.bite){cancelBite(p.a);delete p.biteStartedAt}
    if(a.hp<=0||b.hp<=0){r.phase='finished';let shareA=a.hp/a.d.hp,shareB=b.hp/b.d.hp;r.winner=Math.abs(shareA-shareB)<1e-9?null:r.players[shareA>shareB?0:1].name;r.statsStatus='saving';saveResult(r)}
   }
   broadcast(r);
