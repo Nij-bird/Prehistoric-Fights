@@ -8,7 +8,7 @@ export async function openStore(){
   for(const key of ['sslmode','sslcert','sslkey','sslrootcert'])url.searchParams.delete(key);
   const pool=new Pool({connectionString:url.toString(),max:3,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,ssl:{rejectUnauthorized:true,...(process.env.DATABASE_CA_CERT?{ca:process.env.DATABASE_CA_CERT.replaceAll('\\n','\n')}:{})}});
   pool.on('error',()=>console.error('Database connection interrupted; reconnecting on next request.'));
-  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
+  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships|update_ideas)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
   query=async(sql,args=[])=>{let r=await pool.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}};
   transaction=async fn=>{let c=await pool.connect();try{await c.query('BEGIN');let r=await fn(async(sql,args=[])=>{let r=await c.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}});await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
   await pool.query('CREATE SCHEMA IF NOT EXISTS pf_private');
@@ -30,7 +30,10 @@ export async function openStore(){
  await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
+ await query('CREATE TABLE IF NOT EXISTS update_ideas (id TEXT PRIMARY KEY,sender TEXT NOT NULL,body TEXT NOT NULL,submitted BIGINT NOT NULL)');
  return {kind,close,
+  addUpdateIdea:async(id,sender,body)=>query('INSERT INTO update_ideas (id,sender,body,submitted) VALUES (?,?,?,?)',[id,sender,body,Date.now()]),
+  updateIdeas:async(offset)=> (await query('SELECT id,sender,body,submitted FROM update_ideas ORDER BY submitted DESC,id DESC LIMIT 51 OFFSET ?',[offset])).rows,
   championships:async()=> (await query('SELECT id,title,starts,ends FROM championships WHERE starts<=? AND ends>? ORDER BY starts DESC',[Date.now(),Date.now()])).rows,
   createChampionship:async(id,title,ends,creator)=>query('INSERT INTO championships (id,title,starts,ends,created_by) VALUES (?,?,?,?,?)',[id,title,Date.now(),ends,creator]),
   endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
