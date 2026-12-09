@@ -1,6 +1,6 @@
 import http from 'node:http';
 import {readFileSync} from 'node:fs';
-import {openStore} from './storage.js';
+import {openStore,RATING_RULE} from './storage.js';
 import {randomUUID,randomBytes,scrypt as scryptCallback,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 import {D,actor,move,attack,ability} from './game.js';
@@ -22,7 +22,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(new URL('./public/index.html',import.meta.url)));return}
  if(!path.startsWith('/api/'))fail('Not found',404);
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
- if(req.method==='GET'&&path==='/api/me'){json({name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
+ if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
  if(req.method==='GET'&&path==='/api/room'){if(!user)fail('Log in first',401);const room=rooms.get(membership.get(user.name));json({room:room?snapshot(room):null});return}
  if(req.method==='GET'&&path==='/api/championships'){if(!user)fail('Log in first',401);json({championships:await db.championships()});return}
  if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
@@ -104,6 +104,7 @@ let previous=performance.now();setInterval(()=>{
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 
 
 

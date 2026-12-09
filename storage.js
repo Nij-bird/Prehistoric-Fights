@@ -1,4 +1,5 @@
 import {mkdirSync} from 'node:fs';
+export const RATING_RULE=Object.freeze({multiplier:20,cap:50,minRating:1});
 // Accounts are private to the server; no public Data API tables are needed.
 export async function openStore(){
  let query,close,transaction,kind;
@@ -44,10 +45,14 @@ export async function openStore(){
    let inserted=await q('INSERT INTO results (id,player1,player2,winner,finished) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING',[id,names[0],names[1],winner,Date.now()]);if(!inserted.changes)return false;
    let profiles=await Promise.all(names.map(async n=>(await q('SELECT rating FROM users WHERE name=?',[n])).rows[0]));
    if(profiles.some(p=>!p))throw Error('Match profile missing');
-   let score=winner===null?.5:winner===names[0]?1:0,expected=1/(1+10**((profiles[1].rating-profiles[0].rating)/400)),delta=Math.round(32*(score-expected));
-   for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=rating+? WHERE name=?',[won,lost,winner===null?1:0,i===0?delta:-delta,names[i]])}return true;
+   // Calculate one whole-point transfer from both pre-match ratings.
+   const ratings=profiles.map(p=>Math.max(RATING_RULE.minRating,p.rating));let delta=0;
+   if(winner!==null){const wi=names.indexOf(winner);if(wi<0)throw Error('Invalid match winner');const li=1-wi,transfer=Math.min(RATING_RULE.cap,Math.round(RATING_RULE.multiplier*ratings[li]/ratings[wi]),ratings[li]-RATING_RULE.minRating);delta=wi===0?transfer:-transfer;}
+
+   for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=? WHERE name=?',[won,lost,winner===null?1:0,ratings[i]+(i===0?delta:-delta),names[i]])}return true;
   })};
 }
+
 
 
 
