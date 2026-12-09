@@ -100,18 +100,80 @@ function windupPose(a){if(!a.bite)return {amount:0,pitch:0,drop:0,back:0};const 
 function transform(v,a){if(a.pose){const p=a.pose,y=v[1]-1.5,z=v[2],c=Math.cos(p.pitch),s=Math.sin(p.pitch);const weight=Math.max(0,Math.min(1,(v[1]-.15)/1.7));v=[v[0],v[1]+(1.5+y*c-z*s+p.drop-v[1])*weight,v[2]+(y*s+z*c+p.back-v[2])*weight]}let s=Math.sin(a.a),c=Math.cos(a.a);return [a.x+v[0]*(a.slim||1)*c+v[2]*s,v[1]+leapHeight(a),a.z-v[0]*(a.slim||1)*s+v[2]*c]}
 function ell(a,x,y,z,rx,ry,rz,col){let rings=6,segs=9;for(let j=0;j<rings;j++)for(let k=0;k<segs;k++){let pts=[];for(let [jj,kk] of [[j,k],[j+1,k],[j+1,k+1],[j,k+1]]){let ph=Math.PI*jj/rings,th=Math.PI*2*kk/segs;pts.push(transform([x+rx*Math.sin(ph)*Math.cos(th),y+ry*Math.cos(ph),z+rz*Math.sin(ph)*Math.sin(th)],a))}poly(pts,shade(col,.65+.35*Math.sin(k/segs*Math.PI*2)+.18*Math.cos(j/rings*Math.PI)))}}
 function box(a,x,y,z,rx,ry,rz,col){let vs=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(v=>transform([x+v[0]*rx,y+v[1]*ry,z+v[2]*rz],a));[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[1,5,6,2],[0,3,7,4]].forEach((f,i)=>poly(f.map(n=>vs[n]),shade(col,.65+i*.09)))}
-function model(a){if(a.i===3){saanModel(a);return}if(a.i===2){tigerModel(a);return}let heavy=a.i===1,col=a.hurt>0?'#edb98a':a.d.color,bob=a.moving?Math.sin(a.walk*2)*.1:Math.sin(time*2)*.04,root={...a,slim:heavy?1:.66,pose:activationPose(a)};const E=(x,y,z,rx,ry,rz,c)=>ell(root,x,y+bob,z,rx,ry,rz,c||col);E(0,2.1,0,heavy?1.05:.75,.95,1.45);E(0,2.9,1,.65,.85,.65);let bite=a.bite?Math.min(1,displayedBiteElapsed(a)/a.bite.perfect)*.85:Math.sin((a.swing/.38)*Math.PI)*.6;E(0,3.65,1.45,heavy?.85:.63,.65,.8);E(0,3.3-bite*(heavy?.55:.3),1.8,.62,.22,.68,heavy?'#76745a':'#a07349');for(let s of [-1,1]){let leg=Math.sin(a.walk+(s>0?Math.PI:0))*(a.moving?.45:0);E(s*.75,1.4,-.55,.46,.75,.5);E(s*.78,.55,-.4+leg,.23,.65,.25);E(s*.8,.18,.0+leg,.33,.18,.65);for(let j=0;j<3;j++)E(s*.8+(j-1)*.17,.17,.5+leg,.065,.07,.25,'#c4bfa1');E(s*.68,2.6,1.03,.17,.42,.19);E(s*.68,2.3,1.4+bite*(heavy?.35:-.65),.15,.17,.36);for(let j=0;j<2;j++)E(s*.68+(j-.5)*.15,2.25,1.72+bite*(heavy?.35:-.65),.045,.07,.2,'#d9d2ac');E(s*.58,3.78,1.88,.12,.13,.08,'#f4d87e');E(s*.59,3.79,1.94,.065,.08,.035,'#111a13')}
-for(let k=0;k<7;k++)E(Math.sin(time*2-k*.2)*k*.035,2.1-k*.17,-1.2-k*.45,.55*(1-k/8),.5*(1-k/8),.45);
-if(!heavy){E(0,2.95,0,.8,.23,1.18,'#7d172d');box(root,0,4.25,1.45,.85,.07,.85,'#701d32');box(root,0,4.1,1.45,.56,.17,.48,'#8e293b');E(.7,3.92,1.5,.05,.35,.05,'#efbf4f');for(let k=0;k<7;k++)E(0,3.03-k*.1,-.2-k*.4,.15,.19,.19,'#c49551')}
-else{E(0,2.96,.8,.79,.24,.69,'#eee2c4');for(let s of [-1,1]){E(s*.43,3.83,2.02,.33,.29,.1,'#d6ae4b');E(s*.43,3.83,2.08,.26,.22,.07,'#172122');E(s*.43,3.93,2.15,.17,.025,.025,'#f5ead3')}for(let k=0;k<9;k++){let t=k/8;E((t-.5)*1.2,2.3-Math.sin(t*Math.PI)*.45,1.43,.09,.1,.09,'#edbd48')}E(0,1.78,1.5,.16,.21,.1,'#e4b84a')}
+// Join cross-sections into a continuous low-poly surface. The first and last
+// sections are embedded in the body or taper to a point.
+function loft(root, steps, sides, point, color) {
+  let previous;
+  for (let i = 0; i <= steps; i++) {
+    const ring = Array.from({length: sides}, (_, side) =>
+      transform(point(i, side * 2 * Math.PI / sides), root));
+    if (previous) for (let side = 0; side < sides; side++) {
+      const next = (side + 1) % sides;
+      const angle = (side + .5) * 2 * Math.PI / sides;
+      poly([previous[side], previous[next], ring[next], ring[side]],
+        shade(color(i - 1, angle), .79 + .18 * Math.sin(angle) + .12 * Math.cos(angle)));
+    }
+    previous = ring;
+  }
+}
+
+function fighterTail(root, bob, tiger, color) {
+  loft(root, 12, 8, (i, angle) => {
+    const t = i / 12, taper = (1 - t) ** .8;
+    const sway = Math.sin(time * 2 - t * 2) * t * t * (tiger ? .55 : .27);
+    const height = tiger ? 1.52 + .52 * t : 2.12 - 1.14 * t;
+    return [sway + (tiger ? .22 : .62) * taper * Math.cos(angle),
+      bob + height + (tiger ? .21 : .56) * taper * Math.sin(angle),
+      tiger ? -1.35 - 2.4 * t : -.95 - 3.4 * t];
+  }, (i, angle) => tiger && (i % 3 === 1 || i >= 10) ? '#39413d'
+    : color);
+}
+
+function model(a){if(a.i===3){saanModel(a);return}if(a.i===2){tigerModel(a);return}let heavy=a.i===1,col=a.hurt>0?'#edb98a':a.d.color,bob=a.moving?Math.sin(a.walk*2)*.1:Math.sin(time*2)*.04,root={...a,slim:heavy?1:.66,pose:activationPose(a)};const E=(x,y,z,rx,ry,rz,c)=>ell(root,x,y+bob,z,rx,ry,rz,c||col);E(0,2.1,0,heavy?1.05:.75,.95,1.45);E(0,2.9,1,.65,.85,.65);let bite=a.bite?Math.min(1,displayedBiteElapsed(a)/a.bite.perfect)*.85:Math.sin((a.swing/.38)*Math.PI)*.6;E(0,3.65,1.45,heavy?.85:.63,.65,.8);E(0,3.3-bite*(heavy?.55:.3),1.8,.62,.22,.68,heavy?'#76745a':'#a07349');for(let s of [-1,1]){let leg=Math.sin(a.walk+(s>0?Math.PI:0))*(a.moving?.45:0);E(s*.75,1.4,-.55,.46,.75,.5);E(s*.78,.55,-.4+leg,.23,.65,.25);E(s*.8,.18,.0+leg,.33,.18,.65);for(let j=0;j<3;j++)E(s*.8+(j-1)*.17,.17,.5+leg,.065,.07,.25,'#c4bfa1');const elbowZ=1.09+bite*(heavy?.16:-.25);
+    E(s*.54,2.58,elbowZ,.24,.43,.24);E(s*.58,2.30,elbowZ+.28,.18,.17,.38);for(let j=0;j<2;j++)E(s*.58+(j-.5)*.15,2.25,elbowZ+.58,.045,.07,.2,'#d9d2ac');E(s*.58,3.78,1.88,.12,.13,.08,'#f4d87e');E(s*.59,3.79,1.94,.065,.08,.035,'#111a13')}
+fighterTail(root, bob, false, col);
+if(!heavy){E(0,2.95,0,.8,.23,1.18,'#7d172d');box(root,0,4.25+bob,1.45,.85,.07,.85,'#701d32');box(root,0,4.1+bob,1.45,.56,.17,.48,'#8e293b');E(.80,4.04,1.56,.032,.22,.032,'#efbf4f');E(.80,3.82,1.56,.065,.10,.065,'#c49551')}
+else{E(0,2.96,.8,.79,.24,.69,'#eee2c4');for(let s of [-1,1]){E(s*.43,3.83,2.02,.33,.29,.1,'#d6ae4b');E(s*.43,3.83,2.08,.26,.22,.07,'#172122');E(s*.43,3.93,2.15,.17,.025,.025,'#f5ead3')}box(root,0,3.83+bob,2.07,.21,.042,.045,'#d6ae4b');
+  // Drape the chain over the chest ellipse so its pendant rests on the hide.
+  for(let k=0;k<=18;k++){
+    const t=k/18, x=(t-.5)*1.55, y=2.65-.67*Math.sin(t*Math.PI);
+    const z=1.45*Math.sqrt(Math.max(0,1-(x/1.05)**2-((y-2.1)/.95)**2));
+    E(x,y,z,.079,.075,.07,'#d6ae4b');
+  }
+  E(0,1.84,1.40,.14,.19,.09,'#d6ae4b')}
 }
 function tigerModel(a){const root={...a,pose:activationPose(a)},body=a.hurt>0?'#edb98a':'#d5d8d1',wind=a.bite?Math.min(1,displayedBiteElapsed(a)/a.bite.perfect):0,bob=a.moving?Math.sin(a.walk*2)*.07:0;const E=(x,y,z,rx,ry,rz,c=body)=>ell(root,x,y+bob-(z>1.7&&y<2.1?wind*.25:0),z,rx,ry,rz,c);
-E(0,1.5,0,.88,.73,1.65);E(0,1.9,1.3,.85,.8,.65);E(0,2.18,1.85,.6,.6,.45);E(0,1.93,2.17,.49,.3,.24,'#b9b5a3');E(0,2.5,1.92,.52,.23,.24,'#333a35');
-for(let side of [-1,1]){E(side*.53,2.7,1.55,.22,.3,.18);E(side*.53,2.73,1.67,.11,.17,.04,'#727b73');E(side*.3,2.28,2.22,.13,.07,.05,'#bcc786');E(side*.3,2.28,2.26,.035,.06,.025,'#1a201d');for(let front of [-1,1]){let z=front*1.03,leg=Math.sin(a.walk+(side*front>0?0:Math.PI))*(a.moving?.35:0);E(side*.72,.97,z,.3,.63,.35);E(side*.74,.4,z+leg,.22,.45,.24);E(side*.74,.16,z+.25+leg+(front>0?Math.sin(a.swing/.38*Math.PI)*.5-wind*.35:0),.36,.16,.4);for(let j=0;j<3;j++)E(side*.74+(j-1)*.18,.13,z+.59+leg,.04,.055,.15,'#b2aea0')}for(let k=0;k<7;k++){let z=-1.2+k*.38,ry=.58*Math.sqrt(Math.max(.1,1-(z/1.8)**2));E(side*.76,1.62,z,.13,ry,.085,'#39413d')}for(let k=0;k<3;k++)E(side*.48,1.96+k*.17,2.07,.11,.035,.13,'#454c42')}
-for(let k=0;k<9;k++)E(Math.sin(time*2-k*.3)*k*.055,1.5+k*.05,-1.5-k*.25,.18-k*.013,.18-k*.013,.24,k%2?'#39413d':body);
+// Paint the stripes into the flank mesh. Narrow each band toward the belly.
+loft(root, 20, 12, (i, angle) => {
+  const t = i / 20, radius = Math.sin(Math.PI * t);
+  const stripeEdge = i % 4 === 2 ? .055 * (1 - Math.sin(angle)) : 0;
+  return [.88 * radius * Math.cos(angle), 1.5 + bob + .73 * radius * Math.sin(angle),
+    -1.65 * Math.cos(Math.PI * t) + radius * (stripeEdge + .12 * Math.sin(angle))];
+}, (i, angle) => i % 4 === 2 && Math.sin(angle) > -.6 ? '#39413d' : body);
+E(0,1.9,1.3,.85,.8,.65);E(0,2.18,1.85,.6,.6,.45);E(0,1.93,2.17,.49,.3,.24,'#b9b5a3');E(0,2.5,1.92,.52,.23,.24,'#333a35');
+for(let side of [-1,1]){E(side*.53,2.7,1.55,.22,.3,.18);E(side*.53,2.73,1.67,.11,.17,.04,'#727b73');E(side*.3,2.28,2.22,.13,.07,.05,'#bcc786');E(side*.3,2.28,2.26,.035,.06,.025,'#1a201d');for(let front of [-1,1]){let z=front*1.03,leg=Math.sin(a.walk+(side*front>0?0:Math.PI))*(a.moving?.35:0);E(side*.72,.97,z,.3,.63,.35);const reach=front>0?Math.sin(a.swing/.38*Math.PI)*.34-wind*.22:0;
+    const pawZ=z+leg+reach;
+    E(side*.74,.43,z+(leg+reach)*.75,.23,.49,.30);E(side*.74,.16,pawZ+.25,.36,.16,.4);for(let j=0;j<3;j++)E(side*.74+(j-1)*.18,.13,pawZ+.59,.04,.055,.15,'#b2aea0')}for(let k=0;k<3;k++)E(side*.48,1.96+k*.17,2.07,.11,.035,.13,'#454c42')}
+fighterTail(root, bob, true, body);
 }
 function saanModel(a){const root={...a,pose:activationPose(a)},fur=a.hurt>0?'#bba38b':a.d.color,charge=a.bite?Math.min(1,displayedBiteElapsed(a)/a.bite.perfect):0;const E=(x,y,z,rx,ry,rz,c=fur)=>ell(root,x,y,z,rx,ry,rz,c);E(0,1.9,-.3,1.25,1.35,1.8);E(0,2.55,.45,1.12,1.2,1.2);E(0,2.7,1.55,.92,.86,.75);E(0,2.5-charge*.25,2.05,.63,.48,.32,'#ac927a');E(0,3.3,1.75,.72,.32,.49,'#333331');
- for(let side of [-1,1]){for(let front of [-1,1]){const leg=Math.sin(a.walk+(side*front>0?0:Math.PI))*(a.moving?.2:0);E(side*.92,.91,front*1.18,.4,.8,.47);E(side*.94,.2,front*1.18+leg,.43,.2,.5,'#393932')}for(let k=0;k<9;k++){const t=k/8,x=side*(.69+Math.sin(t*Math.PI*.8)*.95),y=3+t*.1+Math.pow(t,2)*1.2,z=1.45-t*.65;E(x,y,z,.23*(1-t)+.035,.24*(1-t)+.035,.21*(1-t)+.035,'#b3a18a')}E(side*.34,2.86,2.18,.31,.23,.07,'#242b2e');E(side*.34,2.87,2.23,.24,.16,.035,'#718894');E(side*.34,2.87,2.26,.055,.07,.025,'#1c2120');for(let k=0;k<9;k++){let t=k/8;E(side*(1.03+(k%2)*.09),1.55+(k%3)*.3,-1.5+t*2.8,.22,.48,.25,k%2?'#8c8174':fur)}for(let k=0;k<5;k++)E(side*(.13+k*.15),2.22-k*.09,2.08,.15,.4,.15,'#b4a28b')}
+ for(let side of [-1,1]){for(let front of [-1,1]){const leg=Math.sin(a.walk+(side*front>0?0:Math.PI))*(a.moving?.2:0);E(side*.92,.91,front*1.18,.4,.8,.47);E(side*.94,.2,front*1.18+leg,.43,.2,.5,'#393932')}
+    loft(root, 10, 8, (i, angle) => {
+      const t=i/10, bend=t*Math.PI*.8, r=.27*(1-t)**.8;
+      const dx=.95*Math.PI*.8*Math.cos(bend), dy=.1+2.4*t, length=Math.hypot(dx,dy);
+      return [side*(.66+.95*Math.sin(bend)-r*dy/length*Math.cos(angle)),
+        3+.1*t+1.2*t*t+r*dx/length*Math.cos(angle), 1.45-.65*t+r*Math.sin(angle)];
+    }, i => i < 2 ? '#88745f' : i < 7 ? '#b3a18a' : '#d3c4a8');
+    E(side*.34,2.86,2.18,.31,.23,.07,'#242b2e');E(side*.34,2.87,2.23,.24,.16,.035,'#718894');E(side*.34,2.87,2.26,.055,.07,.025,'#1c2120');// The shaggy mantle follows the curve of the rib cage.
+    for(let k=0;k<6;k++){
+      const z=-1.33+k*.43, y=2.05+k*.065;
+      const flank=1.25*Math.sqrt(1-((z+.3)/1.8)**2-((y-1.9)/1.35)**2);
+      loft(root, 3, 7, (j, angle) => {
+        const t=j/3, width=[.54,1,.74,0][j];
+        return [side*(flank-.16+.18*t+.24*width*Math.cos(angle)),
+          y+.32-.96*t, z-.15*t+.31*width*Math.sin(angle)];
+      }, () => k%2 ? '#82766b' : '#786e64');
+    }for(let k=0;k<5;k++)E(side*(.13+k*.15),2.22-k*.09,2.08,.15,.4,.15,'#b4a28b')}
  E(0,2.88,2.24,.14,.045,.055,'#252c30');E(0,2.52,2.35,.18,.09,.07,'#786757');for(let k=0;k<6;k++)E(0,2.9-k*.12,-1.55-k*.12,.2,.3,.24);if(a.buff>0){let ring=[];for(let k=0;k<64;k++){const t=k/64*Math.PI*2;ring.push([a.x+Math.sin(t)*1.8,1.9+Math.cos(t)*1.9,a.z+.2])}poly(ring,'#99d8ff',.13);for(let side of [-1,1])for(let k=0;k<12;k++){const t=k/12*Math.PI*2;E(side*1.3,2+Math.sin(t)*1.3,Math.cos(t)*1.4,.04,.09,.09,'#abdfff')}}}
 let scenery=[];let seed=53;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}for(let i=0;i<35;i++){let t=rand()*Math.PI*2,r=COMBAT.arenaRadius+4+rand()*8;scenery.push({x:Math.cos(t)*r,z:Math.sin(t)*r,a:0,size:1+rand()*3})}
 function draw(){ctx.clearRect(0,0,W,H);faces=[];let ground=[];for(let k=0;k<64;k++){let t=k/64*Math.PI*2;ground.push([Math.cos(t)*(COMBAT.arenaRadius+1),-.02,Math.sin(t)*(COMBAT.arenaRadius+1)])}poly(ground,'#78836a');for(let i=-24;i<=24;i+=2)for(let j=-24;j<=24;j+=2)if(Math.hypot(i+1,j+1)<COMBAT.arenaRadius-.3)poly([[i,0,j],[i+2,0,j],[i+2,0,j+2],[i,0,j+2]],(i+j)%4===0?'#7b8265':'#747e61');for(let k=0;k<80;k++){let t=k/80*Math.PI*2;box({x:Math.sin(t)*(COMBAT.arenaRadius+1.2),z:Math.cos(t)*(COMBAT.arenaRadius+1.2),a:t},0,.1,0,.8,.18,.35,'#b6af8c')}for(let s of scenery){ell(s,0,.3,0,s.size,.7,s.size*.6,'#414e3e');if(s.size>2){box(s,0,2,0,.18,2,.18,'#4a4932');ell(s,0,4.7,0,2.1,1.2,1.8,'#344e37')}}for(let a of actors){let sh=[];for(let k=0;k<20;k++){let t=k/20*Math.PI*2;sh.push([a.x+Math.cos(t)*1.5,.02,a.z+Math.sin(t)*2])}poly(sh,'#57624a');if(a.buff>0){let ring=[];for(let k=0;k<32;k++){let t=k/32*Math.PI*2;ring.push([a.x+Math.cos(t)*1.8,.07,a.z+Math.sin(t)*1.8])}poly(ring,'#c1ac4c')}model(a);specialEffects(a)}if(playing)actors.forEach(rangeCircle);renderMeshes();ctx.save();for(let p of particles){let q=project([p.x,p.y,p.z]);ctx.globalAlpha=p.t/p.life;ctx.fillStyle=p.text?'#fff6c2':p.c;if(p.text){ctx.font='bold 26px system-ui';ctx.textAlign='center';ctx.fillText(p.text,...q)}else ctx.fillRect(q[0],q[1],5,5)}ctx.globalAlpha=1;for(let [i,a] of actors.entries()){let q=project([a.x,5,a.z]);ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillStyle=i?'#ffd598':'#d9f7ce';if(!playing)ctx.fillText((spectating?a.name+' · ':i?(networkMode?'RIVAL · ':'CPU · '):'YOU · ')+a.d.name,...q);}if(playing)for(let i=actors.length-1;i>=0;i--)drawBiteOverlay(actors[i],actors[1-i]);ctx.restore();}
