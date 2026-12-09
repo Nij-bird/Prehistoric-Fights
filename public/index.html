@@ -24,7 +24,7 @@ const D=[{name:'Seddy Rex',role:'Rapid Attacker',hp:500,atk:70,speed:90,cooldown
 const $=id=>document.getElementById(id),C=$('world'),ctx=C.getContext('2d');let W,H,scale;function resize(){W=innerWidth;H=innerHeight;let d=Math.min(devicePixelRatio||1,2);C.width=W*d;C.height=H*d;ctx.setTransform(d,0,0,d,0,0);scale=Math.min(W/36,H/27)}addEventListener('resize',resize);resize();
 $('cards').innerHTML=D.map((d,i)=>`<article class="card"><div class="art">${i===3?'<canvas id="saanCardPreview" aria-label="Saan Yex 3D preview"></canvas>':'<img src="'+d.art+'" alt="'+d.name+' reference" onerror="this.style.visibility=\'hidden\'">'}<span>${d.name}</span></div><div class="content"><small>$100 · ${d.role}</small><div class="stats"><div>♥ Health <b>${d.hp}</b></div><div>✕ Max Attack <b>${d.atk}</b></div><div>↻ Bite reload <b>${(biteReloadTime({d,buff:0})).toFixed(2)}s</b></div><div>⚡ Speed <b>${d.speed}</b></div></div><div class="ability"><b>${d.ability}</b><br>${d.leapRadius?'Leap · '+d.leapDamage+' impact damage · '+d.leapRadius+'-unit radius':d.reduction?'75% less damage received':'+'+d.ba+' Max Attack'+(d.bs?' · +'+d.bs+' Speed':'')} for ${d.duration} seconds<br>Ability reload: ${d.cooldown}s · Dash reload: 1s<br>Range: 5 units · wider timing up close</div><button class="play" data-pick="${i}">Choose ${d.name}</button><label class="upload">Replace card art <input type="file" accept="image/*" data-art="${i}"></label></div></article>`).join('');document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>start(+b.dataset.pick));document.querySelectorAll('[data-art]').forEach(e=>e.onchange=()=>{if(e.files[0]){let img=e.closest('.card').querySelector('img');img.src=URL.createObjectURL(e.files[0]);img.style.visibility='visible'}});
 let actors=[],playing=false,paused=false,selected=0,time=0,keys={},particles=[],message='',msgUntil=0,shake=0;
-const COMBAT={arenaRadius:22,range:5,lockRange:10,closeRange:2.7,normalRange:4,biteTime:.5,perfectRatio:.1,dashDistance:3,dashDuration:.18,dashCooldown:1,turnRate:5};
+const COMBAT={arenaRadius:22,range:5,lockRange:10,closeRange:2.7,normalRange:4,biteTime:.5,perfectRatio:.1,dashDistance:5.25,dashDuration:.18,dashCooldown:1,turnRate:5};
 function actor(i,x){return {d:D[i],i,x,z:0,a:x<0?Math.PI/2:-Math.PI/2,hp:D[i].hp,buff:0,abilityCd:0,cd:0,swing:0,walk:0,moving:false,targetLocked:false,hurt:0,bite:null,dashCd:0,dashLeft:0}}
 function effectiveSpeed(a){return a.d.speed+(a.buff>0?a.d.bs:0)}
 function faceOpponent(a,b,dt){a.targetLocked=Math.hypot(b.x-a.x,b.z-a.z)<=COMBAT.lockRange;if(!a.targetLocked||a.bite||a.leap||a.dashLeft>0)return;const target=Math.atan2(b.x-a.x,b.z-a.z),delta=Math.atan2(Math.sin(target-a.a),Math.cos(target-a.a));a.a+=Math.max(-COMBAT.turnRate*dt,Math.min(COMBAT.turnRate*dt,delta))}
@@ -302,6 +302,7 @@ setInterval(()=>{if(account&&!playing)loadChampionships()},30000);
 
 let last=performance.now(),hudClock=0;function frame(now){let dt=Math.min((now-last)/1000,.05);last=now;if(playing&&!paused)step(dt);if(!playing&&account&&$('menu').style.display!=='none')drawFighterPreview(dt);else draw();hudClock+=dt;if(hudClock>.025){hud();hudClock=0}requestAnimationFrame(frame)}actors=[actor(0,-5),actor(1,5)];requestAnimationFrame(frame);
 </script></body></html>
+
 
 
 
