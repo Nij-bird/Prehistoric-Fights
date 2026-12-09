@@ -35,6 +35,8 @@ export async function openStore(){
   endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
   prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
   stats:async name=>(await query('SELECT name,wins,losses,draws,rating,fighter FROM users WHERE name=?',[name])).rows[0],
+  createSession:async(name,expectedHash,token,expires)=>transaction(async q=>{const row=(await q('SELECT hash FROM users WHERE name=?'+(kind==='postgres'?' FOR SHARE':''),[name])).rows[0];if(!row||row.hash!==expectedHash)return false;await q('INSERT INTO sessions (token,name,expires) VALUES (?,?,?)',[token,name,expires]);return true}),
+  changePassword:async(name,oldHash,salt,newHash,currentSession)=>transaction(async q=>{const updated=await q('UPDATE users SET salt=?,hash=? WHERE name=? AND hash=?',[salt,newHash,name,oldHash]);if(!updated.changes)return false;await q('DELETE FROM sessions WHERE name=? AND token<>?',[name,currentSession]);return true}),
   chooseFighter:async(name,fighter)=>{await query('UPDATE users SET fighter=? WHERE name=? AND fighter IS NULL',[fighter,name]);return (await query('SELECT fighter FROM users WHERE name=?',[name])).rows[0]?.fighter},
   recordResult:async(id,names,winner)=>transaction(async q=>{
    // Lock both profiles in a stable order; deduplicate results inside the transaction.
@@ -46,5 +48,6 @@ export async function openStore(){
    for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=rating+? WHERE name=?',[won,lost,winner===null?1:0,i===0?delta:-delta,names[i]])}return true;
   })};
 }
+
 
 

@@ -28,7 +28,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/api/dev'){if(!user)fail('Log in first',401);if(user.name!=='venku067')fail('Developer access only',403);json({championships:await db.championships(),rooms:rooms.size});return}
  if(req.method==='GET'&&path==='/api/events'){
   if(!user)fail('Log in first',401);let set=streams.get(user.name)||new Set();if(set.size>=3)fail('Too many open game tabs',429);
-  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');set.add(res);streams.set(user.name,set);
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});res.write(': connected\n\n');res.sessionHash=hash(token);set.add(res);streams.set(user.name,set);
   const room=rooms.get(membership.get(user.name));if(room)res.write('data: '+JSON.stringify(snapshot(room))+'\n\n');
   const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);res.on('close',()=>{clearInterval(heartbeat);set.delete(res);if(!set.size)streams.delete(user.name)});return;
  }
@@ -42,15 +42,27 @@ const server=http.createServer(async(req,res)=>{try{
   if(limited('auth:'+ip,12)||limited('name:'+String(b.name).toLowerCase(),12))fail('Too many attempts. Try again in a minute.',429);
   const name=String(b.name||'').toLowerCase(),password=b.password;
   if(!/^[a-z0-9_]{3,20}$/.test(name)||typeof password!=='string'||password.length<10||password.length>128)fail('Use a 3–20 character username (letters, numbers, underscore) and a 10–128 character password.');
-  const record=await db.prepare('SELECT * FROM users WHERE name=?').get(name);
+  const record=await db.prepare('SELECT * FROM users WHERE name=?').get(name);let authenticatedHash=record?.hash;
   if(path==='/api/register'){
    if(record)fail('Username unavailable',409);const salt=randomBytes(16).toString('hex'),key=await scrypt(password,salt,64);
-   try{await db.prepare('INSERT INTO users (name,salt,hash) VALUES (?,?,?)').run(name,salt,key.toString('hex'))}catch(e){if(e.code==='23505'||e.code==='ERR_SQLITE_ERROR'&&e.message.includes('UNIQUE'))fail('Username unavailable',409);throw e}
+   try{await db.prepare('INSERT INTO users (name,salt,hash) VALUES (?,?,?)').run(name,salt,key.toString('hex'))}catch(e){if(e.code==='23505'||e.code==='ERR_SQLITE_ERROR'&&e.message.includes('UNIQUE'))fail('Username unavailable',409);throw e}authenticatedHash=key.toString('hex');
   }else{const key=await scrypt(password,record?.salt||'dummy-salt-for-timing',64);if(!record||!timingSafeEqual(key,Buffer.from(record.hash,'hex')))fail('Incorrect username or password',401)}
-  const session=randomBytes(32).toString('hex');await db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(session),name,Date.now()+7*86400000);
+  const session=randomBytes(32).toString('hex');if(!await db.createSession(name,authenticatedHash,hash(session),Date.now()+7*86400000))fail('Credentials changed. Log in again.',401);
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(path==='/api/password'){
+  if(limited('password:'+user.name,5))fail('Too many password-change attempts. Try again in a minute.',429);
+  if(typeof b.currentPassword!=='string'||b.currentPassword.length<1||b.currentPassword.length>128||typeof b.newPassword!=='string'||b.newPassword.length<10||b.newPassword.length>128)fail('Enter your current password and a new password of 10–128 characters.');
+  if(b.currentPassword===b.newPassword)fail('Choose a different new password.');
+  const record=await db.prepare('SELECT salt,hash FROM users WHERE name=?').get(user.name);
+  const key=await scrypt(b.currentPassword,record?.salt||'dummy-salt-for-timing',64);if(!record||!timingSafeEqual(key,Buffer.from(record.hash,'hex')))fail('Current password is incorrect',403);
+  const salt=randomBytes(16).toString('hex'),newKey=await scrypt(b.newPassword,salt,64),currentSession=hash(token);
+  if(!await db.changePassword(user.name,record.hash,salt,newKey.toString('hex'),currentSession))fail('Your password changed in another session. Log in again.',409);
+  for(const [cacheKey,value] of sessionCache)if(value.user.name===user.name&&cacheKey!==currentSession)sessionCache.delete(cacheKey);
+  for(const stream of streams.get(user.name)||[])if(stream.sessionHash!==currentSession){stream.write('data: '+JSON.stringify({type:'session_revoked'})+'\n\n');stream.end()}
+  json({ok:true});return;
+ }
  if(path==='/api/fighter'){if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose a valid fighter');const selected=await db.chooseFighter(user.name,b.fighter);if(selected!==b.fighter)fail('Your journey fighter is already chosen.',409);json({stats:await db.stats(user.name)});return}
  if(path.startsWith('/api/dev/')){
   if(user.name!=='venku067')fail('Developer access only',403);
@@ -92,6 +104,7 @@ let previous=performance.now();setInterval(()=>{
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 
 
 
