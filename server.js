@@ -112,8 +112,8 @@ let previous=performance.now();setInterval(()=>{
  for(let r of rooms.values()){
   if(r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));endWatching(r,'Room ended after player inactivity.');rooms.delete(r.code);continue}
   if(r.phase==='playing'){
-   for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt);if(a.bite&&p.biteStartedAt!==undefined)a.bite.elapsed=Math.max(0,(now-p.biteStartedAt)/1000);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a,k.dashX,k.dashZ);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
-   const [a,b]=r.players.map(p=>p.a),dist=Math.hypot(a.x-b.x,a.z-b.z);if(dist<2.15&&dist>.0001){let dx=(a.x-b.x)/dist*(2.15-dist)/2,dz=(a.z-b.z)/dist*(2.15-dist)/2;a.x+=dx;a.z+=dz;b.x-=dx;b.z-=dz}
+   for(let i=0;i<2;i++){let p=r.players[i],a=p.a;tickCombat(a,dt,r.players[1-i].a);if(a.bite&&p.biteStartedAt!==undefined)a.bite.elapsed=Math.max(0,(now-p.biteStartedAt)/1000);faceOpponent(a,r.players[1-i].a,dt);let k=Date.now()-p.last>500?blank():p.input;if(k.dash)dash(a,k.dashX,k.dashZ);p.input.dash=false;move(a,k.x,k.z,dt);if(k.ability){ability(a);p.input.ability=false}}
+   const [a,b]=r.players.map(p=>p.a),dist=Math.hypot(a.x-b.x,a.z-b.z);if(!a.leap&&!b.leap&&dist<2.15&&dist>.0001){let dx=(a.x-b.x)/dist*(2.15-dist)/2,dz=(a.z-b.z)/dist*(2.15-dist)/2;a.x+=dx;a.z+=dz;b.x-=dx;b.z-=dz}
    for(let p of r.players)if(Date.now()-p.last>500&&p.a.bite){cancelBite(p.a);delete p.biteStartedAt}
    if(a.hp<=0||b.hp<=0){r.phase='finished';let shareA=a.hp/a.d.hp,shareB=b.hp/b.d.hp;r.winner=Math.abs(shareA-shareB)<1e-9?null:r.players[shareA>shareB?0:1].name;r.statsStatus='saving';saveResult(r)}
   }

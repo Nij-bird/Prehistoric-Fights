@@ -41,3 +41,5 @@ Fighter bars now sit above each model in compact grey panels. At install/deploy 
 Your own health bar has a subtle golden glow in the fighter panel and side HUD. Defensive reductions still apply after timing strength and ability bonuses.
 
 Balance: Seddy Rex unchanged; Sahul Rex base bite reload is 1 second; Silan Mex has 500 health; Saan Yex has 1500 health.
+
+Abilities: Seddy Rex uses Trivial Terror (+30 Max Attack, +20 Speed for 3 seconds). Sahul Rex uses Rubix Roar (+50 Max Attack for 7 seconds), with a roar and orbiting colored cubes. Silan Mex uses Azerbaijani Attack: one vertical 1-second leap, a telegraphed 8-unit landing radius, and 250 impact damage on landing, respecting defensive reductions. It replaces Silan’s old attack/speed buff and keeps a 20-second cooldown. Silan cannot move, dash or bite during the leap; the visible landing zone stays fixed.
