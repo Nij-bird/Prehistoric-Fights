@@ -1,28 +1,30 @@
-# Prehistoric Fights Online
+# Prehistoric Fights Online — Free Render + Supabase
 
-Two-player private rooms, username/password accounts, all three fighters, plus offline CPU mode. WASD move; Space attacks; hold J to dash; L ability. Each player may choose any fighter, including mirror matches.
+Live private 1v1 rooms, username/password accounts, all three fighters, offline CPU mode, saved wins/losses/draws and Elo ratings (starting at 1000). WASD move, hold J dash, Space attack, L ability.
 
-## Run locally
+## Set up
 
-Install Node.js 24 or newer. In this folder run `npm start`, then open http://localhost:3000 in your browser. No third-party packages are required. Test two players in separate browser profiles (for example Chrome and Firefox). Two tabs in the same browser share one account cookie.
+1. Create a Supabase project on the Free plan. Save its database password privately. Data API and GitHub integration are not needed.
+2. Upload this folder's contents to the root of your existing GitHub repository, replacing the previous files. Keep `public/index.html` inside `public`. Include the new storage.js, package.json and package-lock.json, server.js and render.yaml.
+3. Once Supabase is ready, click Connect. Select Session pooler and URI format. Copy the Postgres connection string. Replace its password placeholder with your database password; special characters in the password must be percent-encoded. The database password is separate from players' game passwords.
+4. In Render create a Blueprint using this repo and main branch. Confirm Free is selected with no disk. When it asks for DATABASE_URL, paste the complete Postgres connection string into that secret environment variable. For an existing Render service use Environment > Add environment variable. Never put the connection string in GitHub, client HTML, screenshots or chat.
+5. Deploy. The server creates its tables automatically in a private schema (pf_private). No SQL editor commands are needed. Data stays in Supabase when Render sleeps or restarts.
+6. Open the Render URL. Create two game accounts in separate browser profiles, choose fighters, create/join the same room, and finish a match. Open Play online to see your profile stats. Restart Render and check that accounts/stats remain.
 
-## Deploy on Render
+If the database reports a certificate trust error, download its CA certificate from Supabase database settings and set DATABASE_CA_CERT in Render to its complete PEM text. Certificate verification is always enabled. Do not disable TLS verification. Use the Session pooler (IPv4 compatible), not the direct IPv6-only database host.
 
-1. Create a GitHub repository and upload the contents of this folder so package.json, server.js, public, game.js, and render.yaml are at its root. Do not upload the data folder.
-2. In https://dashboard.render.com select New > Blueprint and connect that repository.
-3. Review the web service and persistent disk cost before creating it. The blueprint requests a paid Starter service plus a 1 GB disk. Durable SQLite accounts require that disk; free service files are erased on redeploy.
-4. Deploy. Open the HTTPS URL Render provides. Create your account, select a fighter, and click Create room. Share the URL and the six-character room code with a friend. They create their own account and join.
+Supabase initialization and its first database connection have not been verified against your project because its credentials have not been configured here. A successful Render startup verifies the schema and connection. This archive does not deploy or create any billable resource. Free-tier service limits and pausing still apply. You may need to restore a paused Supabase project from its dashboard.
 
-This package is ready to deploy, but no live Render service or GitHub repository has been created for you. It does not need API keys. Do not paste passwords into chat; enter them on the deployed game. There is no email collection or password recovery in this version.
+## Local run
 
-## How it works
+Node 24 or newer: `npm ci` then `npm start`. Open http://localhost:3000. With no DATABASE_URL the development server uses local SQLite. NODE_ENV=production requires DATABASE_URL and refuses to silently fall back to temporary local accounts. Existing accounts in your earlier SQLite file are not automatically migrated into Supabase.
 
-Node's built-in HTTP server, SQLite, crypto.scrypt password hashes with random salts, hashed session tokens and HttpOnly/SameSite cookies. HTTPS production cookies use Secure. Same-origin JSON requests, login throttling and payload limits are enforced. Neither plaintext passwords nor session tokens are stored in the database. Usernames are lowercase and publicly visible to an opponent.
+`npm test` checks local persistence, result deduplication, ratings, and browser script syntax. Additional local HTTP smoke tests passed for registration, login/logout, profile stats and room creation/join. Full internet play still needs testing after deployment.
 
-The server owns fighter stats, movement, ability duration, energy, collision and damage at 20 ticks/sec. Clients send only bounded movement/attack/ability intent and receive live updates via Server-Sent Events. Room codes are invitations, not public matchmaking. Each account plays one room at a time. A disconnected client stops moving after 0.5 seconds; the room closes after 30 seconds without input. Rooms expire after 30 minutes and do not survive a server restart. Accounts and sessions do survive when DATA_DIR is on the persistent disk.
+## Persistence and security
 
-This is an initial multiplayer implementation: it uses HTTP input and SSE rather than prediction/rollback, so internet latency will be noticeable. Only one server instance is supported. There is no chat, ranking, account deletion UI, or password reset yet. Card images use the existing saved-image URLs; use Replace card art if those images are unavailable.
+Passwords use salted scrypt hashes; session tokens are stored as hashes. Production cookies are Secure, HttpOnly, SameSite=Strict. Database credentials exist only on the server. Same-origin request checks, payload limits, login throttles and server-authoritative movement/energy/damage are retained. No email or personal profile details are required. No password-reset flow is included.
 
-## Validation
+Only the server records completed online results. Each result has a unique ID; one database transaction updates both players, and duplicate writes are ignored. Offline CPU matches do not change online stats. Disconnects and unfinished matches currently do not change stats. Pending writes are retried up to four times; failures are shown in the result screen. An abrupt crash before a result is committed can lose that result. Match rooms are in memory and don't survive server restarts. One Render instance is supported.
 
-Local smoke checks passed for server startup, game-page delivery, account creation, password login, room creation and joining. Full browser-to-browser play has not yet been verified.
+Do not deploy node_modules, data, .env, SQLite databases or database credentials. The ZIP excludes these files.

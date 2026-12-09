@@ -1,0 +1,41 @@
+import {mkdirSync} from 'node:fs';
+// Accounts are private to the server; no public Data API tables are needed.
+export async function openStore(){
+ let query,close,transaction,kind;
+ if(process.env.DATABASE_URL){
+  const {Pool}=await import('pg');const url=new URL(process.env.DATABASE_URL);
+  for(const key of ['sslmode','sslcert','sslkey','sslrootcert'])url.searchParams.delete(key);
+  const pool=new Pool({connectionString:url.toString(),max:3,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,ssl:{rejectUnauthorized:true,...(process.env.DATABASE_CA_CERT?{ca:process.env.DATABASE_CA_CERT.replaceAll('\\n','\n')}:{})}});
+  pool.on('error',()=>console.error('Database connection interrupted; reconnecting on next request.'));
+  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
+  query=async(sql,args=[])=>{let r=await pool.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}};
+  transaction=async fn=>{let c=await pool.connect();try{await c.query('BEGIN');let r=await fn(async(sql,args=[])=>{let r=await c.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}});await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
+  await pool.query('CREATE SCHEMA IF NOT EXISTS pf_private');
+  await pool.query('REVOKE ALL ON SCHEMA pf_private FROM PUBLIC');
+  close=()=>pool.end();kind='postgres';
+ }else{
+  if(process.env.NODE_ENV==='production')throw Error('Set DATABASE_URL in Render Environment before deploying. Local storage is disabled in production.');
+  const {DatabaseSync}=await import('node:sqlite');const dir=process.env.DATA_DIR||'./data';mkdirSync(dir,{recursive:true});const db=new DatabaseSync(dir+'/accounts.sqlite');db.exec('PRAGMA journal_mode=WAL');
+  const sync=(sql,args=[])=>{let stmt=db.prepare(sql);return /^\s*SELECT/i.test(sql)?{rows:stmt.all(...args),changes:0}:{rows:[],changes:stmt.run(...args).changes}};
+  query=async(sql,args)=>sync(sql,args);let queue=Promise.resolve();transaction=fn=>{let result=queue.then(async()=>{db.exec('BEGIN IMMEDIATE');try{let r=await fn(query);db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}});queue=result.catch(()=>{});return result};close=()=>db.close();kind='sqlite';
+ }
+ await query('CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY,salt TEXT NOT NULL,hash TEXT NOT NULL,wins INTEGER NOT NULL DEFAULT 0,losses INTEGER NOT NULL DEFAULT 0,draws INTEGER NOT NULL DEFAULT 0,rating INTEGER NOT NULL DEFAULT 1000)');
+ // Safe migration for local accounts from the previous version.
+ for(let column of ['wins','losses','draws','rating']){
+  if(kind==='postgres')await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column} INTEGER NOT NULL DEFAULT ${column==='rating'?1000:0}`);
+  else{let {rows}=await query('SELECT * FROM users LIMIT 1');try{await query(`SELECT ${column} FROM users LIMIT 1`)}catch{await query(`ALTER TABLE users ADD COLUMN ${column} INTEGER NOT NULL DEFAULT ${column==='rating'?1000:0}`)}}
+ }
+ await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
+ await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
+ return {kind,close,prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
+  stats:async name=>(await query('SELECT name,wins,losses,draws,rating FROM users WHERE name=?',[name])).rows[0],
+  recordResult:async(id,names,winner)=>transaction(async q=>{
+   // Lock both profiles in a stable order; deduplicate results inside the transaction.
+   for(let name of [...names].sort())await q('SELECT name FROM users WHERE name=?'+(kind==='postgres'?' FOR UPDATE':''),[name]);
+   let inserted=await q('INSERT INTO results (id,player1,player2,winner,finished) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING',[id,names[0],names[1],winner,Date.now()]);if(!inserted.changes)return false;
+   let profiles=await Promise.all(names.map(async n=>(await q('SELECT rating FROM users WHERE name=?',[n])).rows[0]));
+   if(profiles.some(p=>!p))throw Error('Match profile missing');
+   let score=winner===null?.5:winner===names[0]?1:0,expected=1/(1+10**((profiles[1].rating-profiles[0].rating)/400)),delta=Math.round(32*(score-expected));
+   for(let i=0;i<2;i++){let won=winner===names[i]?1:0,lost=winner!==null&&!won?1:0;await q('UPDATE users SET wins=wins+?,losses=losses+?,draws=draws+?,rating=rating+? WHERE name=?',[won,lost,winner===null?1:0,i===0?delta:-delta,names[i]])}return true;
+  })};
+}
