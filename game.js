@@ -4,7 +4,8 @@ export function actor(i,x){return {d:D[i],i,x,z:0,a:x<0?Math.PI/2:-Math.PI/2,hp:
 export function ability(a,user=false){if(a.buff>0){if(user)say('Ability already active');return}if(a.en<a.d.cost){if(user)say('Need '+a.d.cost+' energy');return}a.en-=a.d.cost;a.buff=a.d.duration;if(user)say(a.d.ability+'!');burst(a.x,2,a.z,'#f9d574',16)}
 export function effectiveSpeed(a){return a.d.speed+(a.buff>0?a.d.bs:0)}
 export function attack(a,b){if(a.cd>0||a.hp<=0||a.en<a.d.energy*.1)return;a.en-=a.d.energy*.1;a.cdTotal=6/Math.sqrt(effectiveSpeed(a));a.cd=a.cdTotal;a.swing=.38;let dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz),dot=(Math.sin(a.a)*dx+Math.cos(a.a)*dz)/Math.max(dist,.01);if(dist<3.65&&dot>.25){let damage=a.d.atk+(a.buff>0?a.d.ba:0);b.hp=Math.max(0,b.hp-damage);b.hurt=.2;burst(b.x,2.3,b.z,'#fff0b2',10);particles.push({x:b.x,y:4,z:b.z,t:1,life:1,text:'−'+damage});if(a===actors[0])shake=.14;let push=.4;b.x+=dx/Math.max(dist,.01)*push;b.z+=dz/Math.max(dist,.01)*push;}}
-export function move(a,dx,dz,dt,dash=false){let len=Math.hypot(dx,dz);a.moving=len>0;a.dashing=!!(dash&&len&&a.en>0);if(len){dx/=len;dz/=len;a.a=Math.atan2(dx,dz);let speed=(a.d.speed+(a.buff>0?a.d.bs:0))*.065*(a.dashing?2:1);a.x+=dx*speed*dt;a.z+=dz*speed*dt;a.walk+=speed*dt*3;a.en=Math.max(0,a.en-(a.dashing?4:0)*dt)}else a.en=Math.min(a.d.energy,a.en+2*dt);let r=Math.hypot(a.x,a.z);if(r>13){a.x*=13/r;a.z*=13/r}}
+export function move(a,dx,dz,dt,dash=false){let len=Math.hypot(dx,dz);a.moving=len>0;a.dashing=!!(dash&&len&&a.en>0);if(len){dx/=len;dz/=len;a.a=Math.atan2(dx,dz);let speed=(a.dashing?100:effectiveSpeed(a))*.065;a.x+=dx*speed*dt;a.z+=dz*speed*dt;a.walk+=speed*dt*3;a.en=Math.max(0,a.en-(a.dashing?4:0)*dt)}else a.en=Math.min(a.d.energy,a.en+5*dt);let r=Math.hypot(a.x,a.z);if(r>13){a.x*=13/r;a.z*=13/r}}
 
 function burst(){} function say(){} const particles={push(){}}; const actors=[]; let shake=0;
+
 

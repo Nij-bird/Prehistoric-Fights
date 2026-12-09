@@ -9,7 +9,7 @@ const sessionCache=new Map();
 const rooms=new Map(),membership=new Map(),streams=new Map(),limits=new Map();const hash=t=>createHash('sha256').update(t).digest('hex');
 const blank=()=>({x:0,z:0,dash:false,attack:false,ability:false});
 function emit(name,event){for(let res of streams.get(name)||[]){if(res.writableLength>200000){res.destroy();continue}res.write('data: '+JSON.stringify(event)+'\n\n')}}
-function snapshot(r){return {type:'match',id:r.id,code:r.code,host:r.host,lengthSeconds:r.lengthSeconds,endsAt:r.endsAt||null,phase:r.phase,winner:r.winner,statsStatus:r.statsStatus,players:r.players.map(p=>({name:p.name,...p.a,d:undefined}))}}
+function snapshot(r){return {type:'match',id:r.id,code:r.code,host:r.host,phase:r.phase,winner:r.winner,statsStatus:r.statsStatus,players:r.players.map(p=>({name:p.name,...p.a,d:undefined}))}}
 function broadcast(r){let s=snapshot(r);r.players.forEach(p=>emit(p.name,s))}
 function leave(name){let code=membership.get(name),r=rooms.get(code);if(!r)return;if(r.phase==='waiting'&&r.host!==name){membership.delete(name);r.players=r.players.filter(p=>p.name!==name);emit(name,{type:'left',message:'You left the room.'});broadcast(r);return}membership.delete(name);r.players.forEach(p=>{membership.delete(p.name);emit(p.name,{type:'left',message:'Room closed. Create or join another room.'})});rooms.delete(code)}
 function limited(key,max,period=60000){let now=Date.now(),b=limits.get(key);if(!b||now>b.until){b={n:0,until:now+period};limits.set(key,b)}return ++b.n>max}
@@ -71,15 +71,15 @@ const server=http.createServer(async(req,res)=>{try{
  }
  if(path==='/api/logout'){leave(user.name);if(token){await db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token));sessionCache.delete(hash(token))}res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(let stream of streams.get(user.name)||[])stream.end();json({ok:true});return}
  if(path==='/api/leave'){leave(user.name);json({ok:true});return}
- if(path==='/api/room/settings'||path==='/api/room/start'){
+ if(path==='/api/room/start'){
   const room=rooms.get(membership.get(user.name));if(!room)fail('Join a room first',404);if(room.host!==user.name)fail('Only the host can do that',403);if(room.phase==='playing')fail('The match is already running',409);
-  if(path==='/api/room/settings'){if(![60,180,300,600].includes(b.lengthSeconds))fail('Choose 1, 3, 5 or 10 minutes');room.lengthSeconds=b.lengthSeconds}
-  else{if(room.players.length!==2)fail('Wait for a second player before starting',409);if(['saving','retrying'].includes(room.statsStatus))fail('Saving the previous result. Try again shortly.',409);room.id=randomUUID();room.players.forEach((p,i)=>{p.a=actor(p.a.i,i?6:-6);p.input=blank();p.last=Date.now()});room.phase='playing';room.winner=undefined;room.statsStatus=undefined;room.endsAt=Date.now()+room.lengthSeconds*1000}
+  if(room.players.length!==2)fail('Wait for a second player before starting',409);if(['saving','retrying'].includes(room.statsStatus))fail('Saving the previous result. Try again shortly.',409);
+  room.id=randomUUID();room.players.forEach((p,i)=>{p.a=actor(p.a.i,i?6:-6);p.input=blank();p.last=Date.now()});room.phase='playing';room.winner=undefined;room.statsStatus=undefined;
   broadcast(room);json({room:snapshot(room)});return;
  }
  if(path==='/api/create'||path==='/api/join'){
   const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose your journey fighter first',409);b.fighter=profile.fighter;if(membership.has(user.name))fail('Leave your current room first');
-  let r;if(path==='/api/create'){if(rooms.size>=100)fail('Server full',503);let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase()}while(rooms.has(code));r={id:randomUUID(),code,host:user.name,lengthSeconds:180,players:[],phase:'waiting',created:Date.now()};rooms.set(code,r)}else{r=rooms.get(String(b.code||'').toUpperCase());if(!r||r.players.length!==1||r.phase!=='waiting')fail('Room unavailable')}
+  let r;if(path==='/api/create'){if(rooms.size>=100)fail('Server full',503);let code;do{code=randomBytes(4).toString('hex').slice(0,6).toUpperCase()}while(rooms.has(code));r={id:randomUUID(),code,host:user.name,players:[],phase:'waiting',created:Date.now()};rooms.set(code,r)}else{r=rooms.get(String(b.code||'').toUpperCase());if(!r||r.players.length!==1||r.phase!=='waiting')fail('Room unavailable')}
   let index=r.players.length;r.players.push({name:user.name,a:actor(b.fighter,index?6:-6),input:blank(),last:Date.now()});membership.set(user.name,r.code);broadcast(r);json({code:r.code,room:snapshot(r)});return;
  }
  if(path==='/api/input'){
@@ -92,18 +92,19 @@ async function saveResult(r,attempt=0){try{await db.recordResult(r.id,r.players.
 let previous=performance.now();setInterval(()=>{
  const now=performance.now(),dt=Math.min((now-previous)/1000,.1);previous=now;
  for(let r of rooms.values()){
-  if(Date.now()-r.created>1800000||r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));rooms.delete(r.code);continue}
+  if(r.players.some(p=>Date.now()-p.last>30000)){r.players.forEach(p=>emit(p.name,{type:'left',message:'Room ended after inactivity.'}));r.players.forEach(p=>membership.delete(p.name));rooms.delete(r.code);continue}
   if(r.phase==='playing'){
    for(let p of r.players){let a=p.a;a.cd=Math.max(0,a.cd-dt);a.buff=Math.max(0,a.buff-dt);a.swing=Math.max(0,a.swing-dt);a.hurt=Math.max(0,a.hurt-dt);let k=Date.now()-p.last>500?blank():p.input;move(a,k.x,k.z,dt,k.dash);if(k.ability){ability(a);p.input.ability=false}}
    const [a,b]=r.players.map(p=>p.a),dist=Math.hypot(a.x-b.x,a.z-b.z);if(dist<2.15&&dist>.0001){let dx=(a.x-b.x)/dist*(2.15-dist)/2,dz=(a.z-b.z)/dist*(2.15-dist)/2;a.x+=dx;a.z+=dz;b.x-=dx;b.z-=dz}
    for(let i=0;i<2;i++)if(r.players[i].input.attack&&Date.now()-r.players[i].last<500)attack(r.players[i].a,r.players[1-i].a);
-   if(a.hp<=0||b.hp<=0||Date.now()>=r.endsAt){r.phase='finished';let shareA=a.hp/a.d.hp,shareB=b.hp/b.d.hp;r.winner=Math.abs(shareA-shareB)<1e-9?null:r.players[shareA>shareB?0:1].name;r.statsStatus='saving';saveResult(r)}
+   if(a.hp<=0||b.hp<=0){r.phase='finished';let shareA=a.hp/a.d.hp,shareB=b.hp/b.d.hp;r.winner=Math.abs(shareA-shareB)<1e-9?null:r.players[shareA>shareB?0:1].name;r.statsStatus='saving';saveResult(r)}
   }
   broadcast(r);
  }
 },50);
 setInterval(()=>{for(let [key,v] of limits)if(Date.now()>v.until)limits.delete(key);for(let [key,v] of sessionCache)if(Date.now()>v.until)sessionCache.delete(key);db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()).catch(()=>console.error('Session cleanup temporarily unavailable'))},60000).unref();
 server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Prehistoric Fights listening'));
+
 
 
 
