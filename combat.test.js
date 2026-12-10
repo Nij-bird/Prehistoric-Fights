@@ -19,7 +19,7 @@ await api('input',h.cookie,{x:0});await new Promise(r=>setTimeout(r,200));await 
 // A quick tap cannot leave a stuck charge.
 await api('input',g.cookie,{biteActions:['start','release']});assert.equal((await api('room',g.cookie)).data.room.players[1].bite,null);
 
-await api('input',h.cookie,{ability:true});await new Promise(r=>setTimeout(r,80));const abilityState=(await api('room',h.cookie)).data.room.players[0];assert.ok(abilityState.buff>5.5&&abilityState.buff<=6);assert.ok(abilityState.abilityCd>29&&abilityState.abilityCd<=30);assert.equal('en' in abilityState,false);await api('input',h.cookie,{ability:true});await new Promise(r=>setTimeout(r,70));assert.ok((await api('room',h.cookie)).data.room.players[0].abilityCd<=abilityState.abilityCd);
+await api('input',h.cookie,{ability:true});await new Promise(r=>setTimeout(r,80));const abilityState=(await api('room',h.cookie)).data.room.players[0];assert.equal(abilityState.buff,0);assert.equal(abilityState.chargedBite,true);assert.ok(abilityState.abilityCd>29&&abilityState.abilityCd<=30);assert.equal('en' in abilityState,false);await api('input',h.cookie,{ability:true});await new Promise(r=>setTimeout(r,70));assert.ok((await api('room',h.cookie)).data.room.players[0].abilityCd<=abilityState.abilityCd);
 // Friends sharing an address must not share a gameplay request allowance.
 for(let i=0;i<36;i++){const updates=await Promise.all(Array.from({length:50},(_,j)=>api('input',j%2?h.cookie:g.cookie,{x:0,z:0})));assert.ok(updates.every(r=>r.status===200));}
 }finally{server.kill();await new Promise(r=>server.once('exit',r));rmSync(dir,{recursive:true,force:true})}

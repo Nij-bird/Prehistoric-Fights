@@ -45,6 +45,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/api/update'){json(GAME_RELEASE);return}
  if(path==='/health'){res.end('ok');return}
  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(readFileSync(new URL('./public/index.html',import.meta.url),'utf8').replace('</head>','<meta name="game-build" content="'+htmlAttribute(GAME_RELEASE.id)+'"></head>'));return}
+ if(req.method==='GET'&&['/creature-map.js','/creature-map.css'].includes(path)){res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');res.setHeader('Cache-Control','no-cache');res.end(readFileSync(new URL('./public'+path,import.meta.url),'utf8'));return}
  if(!path.startsWith('/api/'))fail('Not found',404);
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
  if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,isDev:user?.name==='venku067'});return}
