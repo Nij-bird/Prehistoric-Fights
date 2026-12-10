@@ -8,7 +8,7 @@ export async function openStore(){
   for(const key of ['sslmode','sslcert','sslkey','sslrootcert'])url.searchParams.delete(key);
   const pool=new Pool({connectionString:url.toString(),max:3,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,ssl:{rejectUnauthorized:true,...(process.env.DATABASE_CA_CERT?{ca:process.env.DATABASE_CA_CERT.replaceAll('\\n','\n')}:{})}});
   pool.on('error',()=>console.error('Database connection interrupted; reconnecting on next request.'));
-  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships|update_ideas|creature_encounters|coin_rewards)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
+  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships|update_ideas|creature_encounters|coin_rewards|game_migrations|account_notices)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
   query=async(sql,args=[])=>{let r=await pool.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}};
   transaction=async fn=>{let c=await pool.connect();try{await c.query('BEGIN');let r=await fn(async(sql,args=[])=>{let r=await c.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}});await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
   await pool.query('CREATE SCHEMA IF NOT EXISTS pf_private');
@@ -38,7 +38,14 @@ export async function openStore(){
  await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
  if(kind==='postgres')await query('ALTER TABLE championships ADD COLUMN IF NOT EXISTS config TEXT');else{try{await query('SELECT config FROM championships LIMIT 1')}catch{await query('ALTER TABLE championships ADD COLUMN config TEXT')}}
  await query('CREATE TABLE IF NOT EXISTS update_ideas (id TEXT PRIMARY KEY,sender TEXT NOT NULL,body TEXT NOT NULL,submitted BIGINT NOT NULL)');
+ await query('CREATE TABLE IF NOT EXISTS account_notices (id TEXT NOT NULL,name TEXT NOT NULL,body TEXT NOT NULL,acknowledged BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(id,name))');
+ await query('INSERT INTO account_notices (id,name,body,acknowledged) VALUES (?,?,?,0) ON CONFLICT(id,name) DO NOTHING',['v2-fair-play','shadowmanish','Your previous Elo was reported as 1670. All ratings have been reset to 1000 for V 2.0. Exploiting bugs or manipulating match results may lead to account restrictions or bans. This notice is a reminder to play fairly, not a finding of cheating.']);
+ // V 2.0 rating reset: the receipt and reset commit together, once per database.
+ await query('CREATE TABLE IF NOT EXISTS game_migrations (id TEXT PRIMARY KEY,applied BIGINT NOT NULL)');
+ await transaction(async q=>{const receipt=await q('INSERT INTO game_migrations (id,applied) VALUES (?,?) ON CONFLICT(id) DO NOTHING',['rating-reset-v2',Date.now()]);if(receipt.changes)await q('UPDATE users SET rating=1000')});
  return {kind,close,
+  pendingAccountNotice:async name=>(await query('SELECT id,body FROM account_notices WHERE name=? AND acknowledged=0 ORDER BY id LIMIT 1',[name])).rows[0]||null,
+  acknowledgeAccountNotice:async(name,id)=>(await query('UPDATE account_notices SET acknowledged=? WHERE name=? AND id=?',[Date.now(),name,id])).changes>0,
   topRatings:async()=> (await query('SELECT name,rating FROM users ORDER BY rating DESC,name ASC LIMIT 3')).rows,
   toggleDevFighter:async(name,fighter)=>{if(name!=='venku067'||!Number.isInteger(fighter)||fighter<0||fighter>4)throw Error('Developer access required');return transaction(async q=>{const row=(await q('SELECT dev_mask,fighter,sach_unlocked FROM users WHERE name=?'+(kind==='postgres'?' FOR UPDATE':''),[name])).rows[0];const mask=row.dev_mask^(1<<fighter);await q('UPDATE users SET dev_mask=? WHERE name=?',[mask,name]);if(fighter===4&&!(mask&16)&&!row.sach_unlocked&&row.fighter===4)await q('UPDATE users SET fighter=0 WHERE name=?',[name]);return !!(mask&(1<<fighter))})},
   createEncounter:async(id,name,fighter,seed,options={})=>query('INSERT INTO creature_encounters (id,name,fighter,seed,started,rules,kind,opponent,difficulty) VALUES (?,?,?,?,?,?,?,?,?)',[id,name,fighter,seed,Date.now(),4,options.kind||'creature',options.opponent??4,options.difficulty||1]),
