@@ -30,7 +30,7 @@ Only the server records completed online results. Each result has a unique ID; o
 
 Do not deploy node_modules, data, .env, SQLite databases or database credentials. The ZIP excludes these files.
 
-Yaan Yex: 1500 health, 70 attack, 20 speed. Top 1 Fortress reduces incoming damage by 75% for 7 seconds with a 30-second cooldown. Arena movement radius is 22 units. Misses show in red. The CPU uses delayed decisions, imperfect timing and recovery pauses.
+Yaan Yex: 1500 health, 50 attack, 20 speed. Top 1 Fortress reduces incoming damage by 75% for 7 seconds with a 30-second cooldown. Arena movement radius is 22 units. Misses show in red. The CPU uses delayed decisions, imperfect timing and recovery pauses.
 
 Fighter selection can be changed before a match with Choose a New Fighter. Choices persist without resetting account stats; changes are blocked during online matches and update waiting-room slots. CPU battle uses the same room window with an opponent selector, Add CPU slot action, Remove CPU and explicit Start CPU battle. CPU practice stays unranked.
 

@@ -6,3 +6,5 @@
 .elo-achievement-badge{display:inline-flex;align-items:center;margin:4px 0 0 7px;padding:3px 7px;border:1px solid #eac47788;border-radius:6px;color:#f4d58d;background:#eac47712;font-size:10px;font-weight:800;letter-spacing:.4px}.elo-achievement-badge[hidden]{display:none}.reward-item[hidden]{display:none}
 
 .dna-only .reward-grid{grid-template-columns:1fr}
+
+.map-replay-label{display:none}.atlas-creature.completed:hover .map-default-label,.atlas-creature.completed:focus-visible .map-default-label,.atlas-boss.completed:hover .map-default-label,.atlas-boss.completed:focus-visible .map-default-label{display:none}.atlas-creature.completed:hover .map-replay-label,.atlas-creature.completed:focus-visible .map-replay-label,.atlas-boss.completed:hover .map-replay-label,.atlas-boss.completed:focus-visible .map-replay-label{display:inline}.atlas-boss.completed{border-color:#82dba5;color:#c2efd1}

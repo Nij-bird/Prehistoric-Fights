@@ -14,7 +14,9 @@ function selectMapCreature(name,boss=false){
  if(available)mapOpponent=jersey?6:name==='Frang Frex'?5:4;
  $('mapSelectionName').textContent=name;
  $('mapSelectionDescription').textContent=jersey?(available?'Regional Boss · Fight Jersey Devil for 100% DNA. Unlock with that DNA, 500 coins and the permanent 1200 Elo achievement.':'Defeat Bach Bex and Frang Frex to open this boss fight. '+(playerProfile?.sach_defeated?'✓ Bach Bex':'○ Bach Bex')+' · '+(playerProfile?.sang_defeated?'✓ Frang Frex':'○ Frang Frex')):boss?'Coming soon. Boss encounters are not available yet.':mapDescriptions[name]||'Coming soon.';
- $('fightMapCreature').textContent='Fight '+name;$('fightMapCreature').disabled=!available;
+ const index=jersey?6:name==='Frang Frex'?5:name==='Bach Bex'?4:null,completed=index!==null&&!!playerProfile?.[creatureKey(index)+'_defeated'];
+ if(completed)$('mapSelectionDescription').textContent+=' Completed · Fight again for no rewards.';
+ $('fightMapCreature').textContent=completed?'Fight again · No rewards':'Fight '+name;$('fightMapCreature').disabled=!available;
  for(const el of document.querySelectorAll('[data-map-creature],[data-map-boss]'))el.setAttribute('aria-pressed',String((el.dataset.mapCreature||el.dataset.mapBoss)===name));
 }
 function openCreatureFight(){
@@ -120,7 +122,8 @@ function setCollectionPage(page){collectionPage=page;$('collectionNotice').textC
 const collectionNotice=document.createElement('p');collectionNotice.id='collectionNotice';collectionNotice.setAttribute('role','status');$('cards').after(collectionNotice);
 for(const button of document.querySelectorAll('[data-collection-page]'))button.onclick=()=>setCollectionPage(Number(button.dataset.collectionPage));
 const collectionProfile=showProfile,collectionChosen=renderChosenFighter;
-showProfile=function(s){collectionProfile(s);renderCreatureCollection();const boss=document.querySelector('[data-map-boss="Jersey Devil"]');if(boss){const available=isDev||s?.sach_defeated&&s?.sang_defeated;boss.classList.toggle('available',!!available);boss.querySelector('small').textContent=s?.jersey_unlocked?'✓ BOSS UNLOCKED':available?'BOSS FIGHT AVAILABLE':'REGIONAL BOSS · BEAT BACH + FRANG'}for(const [name,key] of [['Bach Bex','sach'],['Frang Frex','sang']]){const node=document.querySelector('[data-map-creature="'+name+'"]');if(node){node.classList.toggle('completed',!!s?.[key+'_unlocked']);node.firstChild.textContent=(s?.[key+'_unlocked']?'✓ ':'')+name+' '}}};
+function markMapCompletion(node,name,completed,available){if(!node)return;node.classList.toggle('completed',completed);node.classList.toggle('available',available);node.firstChild.textContent=(completed?'✓ ':'')+name+' ';let label=node.querySelector('small');if(!label){label=document.createElement('small');node.append(label)}label.replaceChildren();const text=document.createElement('span');text.className='map-default-label';text.textContent=completed?'COMPLETED':available?'FIGHT AVAILABLE':'BEAT BACH + FRANG';label.append(text);if(completed){const again=document.createElement('span');again.className='map-replay-label';again.textContent='Fight again · No rewards';label.append(again);node.title='Completed · Fight again for no rewards';node.setAttribute('aria-label',name+' — Completed. Fight again for no rewards.')}else{node.removeAttribute('title');node.setAttribute('aria-label',name+(available?' — Fight available':' — Defeat Bach Bex and Frang Frex first'))}}
+showProfile=function(s){collectionProfile(s);renderCreatureCollection();markMapCompletion(document.querySelector('[data-map-boss="Jersey Devil"]'),'Jersey Devil',!!s?.jersey_defeated,!!(isDev||s?.sach_defeated&&s?.sang_defeated));for(const [name,key] of [['Bach Bex','sach'],['Frang Frex','sang']])markMapCompletion(document.querySelector('[data-map-creature="'+name+'"]'),name,!!s?.[key+'_defeated'],true)};
 renderChosenFighter=function(){collectionChosen();renderCreatureCollection()};
 renderCreatureCollection();
 
