@@ -2,7 +2,7 @@
 let mapOpponent=4,creatureMapBattle=false,encounterRun=null,collectionPage=0,rewardCloseCallback=null;const podiumViewed=new Set();
 const creatureKey=i=>i===6?'jersey':i===5?'sang':'sach';
 const mapDescriptions={
- 'Bach Bex':'Wibki Marshlands · Test encounter available. Fight a level 1 Buns CPU against Bach Bex.',
+ 'Bach Bex':'Wibki Marshlands · Fight Bach Bex in the marshlands.',
  'Frang Frex':'Tessie Lake · Fight Frang Frex directly. No Bach Bex victory required. Watch out for Slime Epidemic!',
  'Reddy Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
  'Rahul Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
@@ -20,7 +20,7 @@ function selectMapCreature(name,boss=false){
 function openCreatureFight(){
  if(!account){showLogin();return}
  if(networkMode&&playing){notice('Finish your online match first.');return}
- const target=D[mapOpponent];$('creatureFightTitle').textContent='Are you ready to fight '+target.name+'?';$('mapFightDescription').textContent=mapOpponent===6?'Regional Boss: avoid the marked 7-unit dive zone. Devil flies for up to 5 seconds, then dives over 0.5 seconds. First clear grants 100% Jersey Devil DNA.':mapOpponent===5?'Fight Frang Frex at Tessie Lake with a level 1 Buns CPU. His tongue reaches 8 units; leave the slime puddle to escape its slowdown. No Bach Bex clear required.':'Fight Bach Bex with a level 1 Buns CPU. Dodge the narrow Wibki Wail beam while he channels at 35% speed.';$('beginCreatureFight').textContent='Yes, fight '+target.name;
+ const target=D[mapOpponent];$('creatureFightTitle').textContent='Are you ready to fight '+target.name+'?';$('mapFightDescription').textContent=mapOpponent===6?'Regional Boss: avoid the marked 7-unit dive zone. Devil flies for up to 5 seconds, then dives over 0.5 seconds. First clear grants 100% Jersey Devil DNA and 250 coins.':mapOpponent===5?'Fight Frang Frex at Tessie Lake at Tessie Lake. His tongue reaches 8 units; leave the slime puddle to escape its slowdown. No Bach Bex clear required.':'Fight Bach Bex in Wibki Marshlands. Dodge the narrow Wibki Wail beam while he channels at 35% speed.';$('beginCreatureFight').textContent='Yes, fight '+target.name;
  const select=$('mapFighterChoice');select.replaceChildren();
  D.forEach((d,i)=>{if(!canUseCreature(i))return;const option=document.createElement('option');option.value=String(i);option.textContent=d.name;select.append(option)});
  select.value=String(chosenFighter??0);$('mapFightNotice').textContent='';renderMapFightStats();
@@ -34,11 +34,11 @@ async function beginCreatureFight(){
  try{
   if(chosenFighter!==fighter){const r=await api('fighter',{fighter});showProfile(r.stats);if(chosenFighter!==fighter)throw Error('Could not select that fighter. Try again.')}
   const encounter=await api('creature/start',{creature:creatureKey(mapOpponent)});
-  const previousLevel=cpuLevel;cpuLevel=1;
+  const previousLevel=cpuLevel;cpuLevel=encounter.difficulty;
   try{networkMode=false;start(fighter,encounter.opponent)}finally{cpuLevel=previousLevel}
   if(!playing)throw Error('Choose your fighter before starting.');
-  creatureMapBattle=true;encounterRun={id:encounter.id,kind:'creature',opponent:encounter.opponent,creature:creatureKey(encounter.opponent),rewardEligible:encounter.rewardEligible!==false,trace:[],finished:false,won:false};actors[1].encounterRandom=mapSeededRandom(encounter.seed);actors[1].aiLevel=1;
-  $('creatureFightDialog').close();say(D[encounter.opponent].name.toUpperCase()+' · '+(encounter.opponent===5?'TESSIE LAKE':'WIBKI MARSHLANDS')+' · Buns CPU');
+  creatureMapBattle=true;encounterRun={id:encounter.id,kind:'creature',opponent:encounter.opponent,creature:creatureKey(encounter.opponent),rewardEligible:encounter.rewardEligible!==false,trace:[],finished:false,won:false};actors[1].encounterRandom=mapSeededRandom(encounter.seed);actors[1].aiLevel=encounter.difficulty;actors[1].mapEncounter=true;
+  $('creatureFightDialog').close();say(D[encounter.opponent].name.toUpperCase()+' · '+(encounter.opponent===5?'TESSIE LAKE':'WIBKI MARSHLANDS'));
  }catch(error){$('mapFightNotice').textContent=error.message}
  finally{button.disabled=false;$('mapFighterChoice').disabled=false}
 }
@@ -70,12 +70,12 @@ step=function(dt){
 async function openCreatureRewards(){
  if(!encounterRun?.won)return;
  $('rewardDnaName').textContent=D[encounterRun.opponent??4].name+' DNA';
- rewardCloseCallback=null;$('creatureRewardsDialog').classList.toggle('dna-only',encounterRun.opponent===6);$('creatureRewardsDialog').querySelector('.coin-reward').hidden=encounterRun.opponent===6;$('creatureRewardsDialog').classList.remove('coins-only');$('creatureRewardsDialog').querySelector('.dna-reward').hidden=false;$('rewardsHeading').textContent='Your rewards';$('closeCreatureRewards').textContent='Back to Home';
+ rewardCloseCallback=null;$('creatureRewardsDialog').classList.remove('dna-only');$('creatureRewardsDialog').querySelector('.coin-reward').hidden=false;$('creatureRewardsDialog').classList.remove('coins-only');$('creatureRewardsDialog').querySelector('.dna-reward').hidden=false;$('rewardsHeading').textContent='Your rewards';$('closeCreatureRewards').textContent='Back to Home';
  const dialog=$('creatureRewardsDialog');if(!dialog.open)dialog.showModal();
  $('closeCreatureRewards').disabled=false;$('retryCreatureRewards').hidden=true;$('rewardDna').textContent='0%';$('rewardCoins').textContent='0';dialog.classList.remove('revealing');$('rewardsNotice').textContent='Collecting your rewards…';
  try{
   if(encounterRun.tooLong)throw Error('This test encounter was too long to validate. Please try a shorter fight.');
-  const r=await api('creature/claim',{id:encounterRun.id,trace:encounterRun.trace});const awardedCoins=r.rewards?.coins??(encounterRun.opponent===6?0:100);dialog.querySelector('.coin-reward').hidden=awardedCoins===0;showProfile(r.stats);encounterRun.claimed=true;
+  const r=await api('creature/claim',{id:encounterRun.id,trace:encounterRun.trace});const awardedCoins=r.rewards?.coins??(encounterRun.opponent===6?250:100);dialog.querySelector('.coin-reward').hidden=awardedCoins===0;showProfile(r.stats);encounterRun.claimed=true;
   $('rewardsNotice').textContent=r.granted?'Victory! Added to your account.':'These rewards were already added to your account.';
   dialog.classList.add('revealing');const began=performance.now();
   const animate=now=>{if(!dialog.open)return;const t=Math.min(1,(now-began)/850),coins=Math.max(0,Math.min(1,(now-began-300)/850));$('rewardDna').textContent=Math.round(t*100)+'%';$('rewardCoins').textContent=String(Math.round(coins*awardedCoins));if(coins<1)requestAnimationFrame(animate);else $('closeCreatureRewards').disabled=false};requestAnimationFrame(animate);
