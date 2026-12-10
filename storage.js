@@ -39,6 +39,7 @@ export async function openStore(){
  if(kind==='postgres')await query('ALTER TABLE championships ADD COLUMN IF NOT EXISTS config TEXT');else{try{await query('SELECT config FROM championships LIMIT 1')}catch{await query('ALTER TABLE championships ADD COLUMN config TEXT')}}
  await query('CREATE TABLE IF NOT EXISTS update_ideas (id TEXT PRIMARY KEY,sender TEXT NOT NULL,body TEXT NOT NULL,submitted BIGINT NOT NULL)');
  return {kind,close,
+  topRatings:async()=> (await query('SELECT name,rating FROM users ORDER BY rating DESC,name ASC LIMIT 3')).rows,
   toggleDevFighter:async(name,fighter)=>{if(name!=='venku067'||!Number.isInteger(fighter)||fighter<0||fighter>4)throw Error('Developer access required');return transaction(async q=>{const row=(await q('SELECT dev_mask,fighter,sach_unlocked FROM users WHERE name=?'+(kind==='postgres'?' FOR UPDATE':''),[name])).rows[0];const mask=row.dev_mask^(1<<fighter);await q('UPDATE users SET dev_mask=? WHERE name=?',[mask,name]);if(fighter===4&&!(mask&16)&&!row.sach_unlocked&&row.fighter===4)await q('UPDATE users SET fighter=0 WHERE name=?',[name]);return !!(mask&(1<<fighter))})},
   createEncounter:async(id,name,fighter,seed,options={})=>query('INSERT INTO creature_encounters (id,name,fighter,seed,started,rules,kind,opponent,difficulty) VALUES (?,?,?,?,?,?,?,?,?)',[id,name,fighter,seed,Date.now(),4,options.kind||'creature',options.opponent??4,options.difficulty||1]),
   encounter:async(id,name)=>(await query('SELECT * FROM creature_encounters WHERE id=? AND name=?',[id,name])).rows[0],
