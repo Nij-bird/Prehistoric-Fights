@@ -51,6 +51,24 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 #deckInstructions{min-height:3em;margin-bottom:0}
 @media(max-width:680px){.mode-page{padding-block:28px}.deck-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.mode-options{grid-template-columns:1fr}.mode-option{min-height:100px;padding:16px}}
+.deck-card-shell{display:grid;grid-template-rows:1fr auto;gap:6px;min-width:0}
+.deck-card-shell>.quiet{text-align:center}
+#cardDetails,#cardBattle{margin:20px 0}
+#cardDetails{padding:12px 18px;border:1px solid var(--line);border-radius:12px;background:#142720}
+#cardDetails h2,#cardDetails p{margin:.4rem 0}
+#cardDetailsMoves{padding-left:1.1rem;line-height:1.55}
+#cardDetailsMoves li+li{margin-top:.35rem}
+.card-battle-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.card-battle-teams h3{margin-bottom:6px}
+.card-battle-teams ul{display:grid;gap:6px;list-style:none;padding:0;margin:0}
+.card-battle-teams li{display:grid;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#132820}
+.card-battle-teams .card-battle-active{border-color:#a2ac74}
+.card-battle-teams li span{font-size:.85rem;color:#cedbcf}
+.card-battle-teams progress{width:100%;accent-color:#acc580}
+#cardBattleMoves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#cardBattleMoves .deck-card:disabled{opacity:.55;cursor:default;transform:none}
+#cardBattleLog{line-height:1.5;padding-left:1.1rem}
+@media(max-width:580px){#cardBattleMoves{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="/creature-map.css"><script src="/creature-map.js" defer></script><link rel="stylesheet" href="/qol.css"><script src="/qol.js" defer></script></head><body><canvas id="scene"></canvas><canvas id="world"></canvas><section id="menu" aria-label="Game lobby"><header class="topbar"><a class="brand" href="#" aria-label="Prehistoric Fights home"><span class="brand-mark">PF</span><span>PREHISTORIC<span class="brand-sub">FIGHTS / ONLINE ARENA</span></span><span class="version-tag">V 2.0</span></a><div class="account-block"><span class="avatar" aria-hidden="true">V</span><div><small>YOUR ACCOUNT</small><strong id="signedIn">Connecting…</strong><span id="eloAchievementBadge" class="elo-achievement-badge" hidden title="Reached 1200 Elo · permanent achievement" aria-label="1200 Elo achievement">★ 1200+</span></div><button id="changePassword" class="quiet">Change password</button><button id="logout" class="quiet">Log out</button></div></header>
 <main id="modePicker" class="mode-page" aria-labelledby="modeHeading" hidden>
   <h1 id="modeHeading" tabindex="-1">Choose a game mode</h1>
@@ -62,9 +80,30 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 <main id="cardGameView" class="mode-page" aria-labelledby="cardGameHeading" hidden>
   <button id="leaveCardGame" type="button" class="quiet">Game modes</button>
   <h1 id="cardGameHeading" tabindex="-1">Card Game (Beta)</h1>
-  <div id="deckCount" class="deck-count"></div>
-  <div id="deckCards" class="deck-cards" role="group" aria-label="Starter cards" aria-describedby="deckInstructions"></div>
-  <p id="deckInstructions" role="status" aria-atomic="true"></p>
+  <div id="cardDeckBuilder">
+    <div id="deckCount" class="deck-count"></div>
+    <div id="deckCards" class="deck-cards" role="group" aria-label="Starter cards" aria-describedby="deckInstructions"></div>
+    <p id="deckInstructions" role="status" aria-atomic="true"></p>
+    <section id="cardDetails" aria-labelledby="cardDetailsTitle" hidden>
+      <h2 id="cardDetailsTitle" tabindex="-1"></h2>
+      <p id="cardDetailsStats"></p>
+      <p id="cardDetailsPassive"></p>
+      <ul id="cardDetailsMoves"></ul>
+    </section>
+  </div>
+  <section id="cardBattle" aria-labelledby="cardBattleStatus" hidden>
+    <button id="backToCardDeck" type="button" class="quiet">Back to deck</button>
+    <h2 id="cardBattleStatus" tabindex="-1" aria-live="polite"></h2>
+    <div class="card-battle-teams">
+      <div><h3>Your team</h3><ul id="playerCardBattleTeam"></ul></div>
+      <div><h3>CPU team</h3><ul id="cpuCardBattleTeam"></ul></div>
+    </div>
+    <h3>Moves</h3>
+    <div id="cardBattleMoves"></div>
+    <h3>Recent moves</h3>
+    <ol id="cardBattleLog" aria-live="polite"></ol>
+  </section>
+  <button id="startCardBattle" type="button" class="primary">Play CPU match</button>
 </main>
 <div id="livePvpLobby" class="lobby-grid" hidden><nav class="sidebar" aria-label="Arena navigation"><button id="leaveLivePvp" type="button" class="nav-button">Game modes</button><small class="nav-caption">PLAY</small><button class="nav-button active" id="homeTab" aria-current="page"><span aria-hidden="true">⌂</span> Home</button><button class="nav-button" id="cpuTab"><span>◈</span><span class="cpu-nav-label">CPU battle<small>(Unranked)</small></span></button><button class="nav-button" id="creatureMapTab"><span aria-hidden="true">⌘</span> Creature Map</button><button class="nav-button" id="championshipsTab"><span aria-hidden="true">♛</span> Championships</button><button class="nav-button" id="tuneTab"><span>◉</span> Tune in</button><button class="nav-button" id="feedbackTab"><span aria-hidden="true">✎</span> Send in an update idea</button><button class="nav-button" id="inboxTab" hidden><span aria-hidden="true">✉</span> Inbox</button><div class="sidebar-foot"><span class="mode-label">THE ARENA AWAITS</span><p>Pick your fighter.<br>Make your move.</p><small>WASD · SPACE · J · L</small></div></nav><main class="lobby-main"><section id="cpuView"><div class="eyebrow">TRAIN. FIGHT. CONQUER.</div><div class="hero-row"><div><h1 id="journeyHeading">Choose your fighter<span>.</span></h1><p id="journeyMessage">Pick a fighter. You can change your selection before a match.</p></div></div><div id="profileStats" class="profile-summary"></div><div class="section-heading" id="fighterPickerHeading"><h2>Your journey starts here</h2><span>Choose one of four fighters</span></div><nav id="collectionPager" class="collection-pager" aria-label="Creature collection pages"><button type="button" data-collection-page="0" aria-current="page">Plains &amp; Glaciers</button><button type="button" data-collection-page="1">Marshlands &amp; Desert</button><button type="button" data-collection-page="2">Volcano</button><button type="button" data-collection-page="3">Bosses</button></nav><div id="cards"></div><section id="chosenFighterPanel" hidden aria-label="Your chosen fighter"><div class="fighter-stage"><span class="stage-word" aria-hidden="true">YOUR FIGHTER</span><canvas id="fighterPreview" aria-label="3D preview of your fighter"></canvas><span class="journey-badge">READY FOR THE ARENA</span></div><button id="changeFighter" class="quiet fighter-back">← Choose a New Fighter</button><div class="chosen-details"><div><small id="chosenClass"></small><h2 id="chosenName"></h2></div><div class="cpu-fight-action"><button class="primary" id="fightCpu">CPU battle</button><small>(Unranked)</small></div></div><div class="chosen-stats" id="chosenStats"></div><section class="chosen-ability ability-section" aria-label="Ability details"><h3 id="chosenAbility"></h3><div class="ability-stat-grid" id="chosenAbilityStats"></div></section></section><div class="controls-card"><span><kbd>W A S D</kbd> Move</span><span><kbd>Space</kbd> Hold / release bite</span><span><kbd>J</kbd> Directional dash</span><span><kbd>L</kbd> Ability</span></div></section><section id="creatureMapView" hidden aria-labelledby="creatureMapHeading"><div class="eyebrow">EXPLORE YOUR WORLD</div><h1 id="creatureMapHeading">Creature Map<span>.</span></h1><p class="atlas-intro">Five biomes. Five bosses. Fight each region’s creatures to unlock its boss.</p><div class="creature-atlas" aria-label="Creature world map"><svg class="atlas-land" viewBox="0 0 900 660" role="img" aria-label="Dubtful Desert in the northwest, Grapstine Glaciers northeast, Meckgraw Plains west, Wibki Marshlands east with Tessie Lake, and Venk Volcano in the south"><defs><pattern id="atlasWater" width="38" height="25" patternUnits="userSpaceOnUse"><path d="M0 14q10-6 20 0t20 0" fill="none" stroke="#87c2c0" stroke-opacity=".12"/></pattern><filter id="atlasShadow"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-opacity=".3"/></filter></defs><rect width="900" height="660" rx="22" fill="#16383d"/><rect width="900" height="660" rx="22" fill="url(#atlasWater)"/><g filter="url(#atlasShadow)" stroke="#e2d9ac" stroke-opacity=".4" stroke-width="2"><path d="M110 58Q180 12 318 52L440 115 415 263 334 310 82 284 46 172Z" fill="#a88e56" opacity=".32"/><path d="M440 115L527 48 690 28 815 95 856 238 752 292 609 260 525 304 415 263Z" fill="#9dbbb9"/><path d="M82 284L213 269 334 310 415 263 525 304 496 430 389 469 195 482 57 415Z" fill="#6f934d"/><path d="M525 304L609 260 752 292 856 238 874 404 781 517 627 495 496 430Z" fill="#3c755e"/><path d="M195 482L389 469 496 430 627 495 781 517 714 601 538 634 365 609 257 635 126 559Z" fill="#7c5547" opacity=".32"/></g><g fill="none" stroke="#f0e3b2" stroke-opacity=".19" stroke-width="2"><path d="M90 135q70-70 140-10t150-5M81 167q70-70 140-10t150-5M70 200q70-70 140-10t150-5"/><path d="M99 374q90-35 160 0t170-30M100 399q90-35 160 0t170-30"/><path d="M543 341q90-48 180 0t105-30M528 374q90-48 180 0t105-30M538 404q90-48 180 0t105-30"/></g><g fill="#e4efde" opacity=".5"><path d="m558 145 24-44 27 44-13-8-13 8-11-8ZM625 123l30-50 34 50-17-9-16 9-15-9ZM717 157l29-48 30 48-15-9-14 9-14-9Z"/></g><path d="M680 349q48-29 92 3t-3 71q-16 34-72 13t-17-87" fill="#306e81" stroke="#99c9b2" stroke-width="2"/><path d="M703 362q25-13 44 1M705 420q20 11 41 0" stroke="#a1d8d8" stroke-opacity=".35" fill="none"/><g stroke="#263d32" stroke-width="3" opacity=".5"><path d="m564 399 3-20m-3 8-9-8m12 3 8-8m223 104 3-25m-3 13-9-9m12 2 8-9m-184-18 3-24m-3 12-8-10m11 3 9-8"/></g><path d="m404 577 59-88 73 99-46-19-25 12-26-11Z" fill="#342e30" opacity=".6"/><path d="m452 505 11-16 14 20-12 7Z" fill="#e58d5e"/><g fill="#b8ccc0" font-family="system-ui" text-anchor="middle"><text x="52" y="570" font-size="11" letter-spacing="3">N</text><path d="m52 580-6 17 6-5 6 5Z" fill="#b8ccc0"/><text x="52" y="618" font-size="9">S</text></g></svg>
 <div class="atlas-region desert-title">Dubtful Desert <small>COMING SOON</small></div>
@@ -393,11 +432,11 @@ function loadCardDeck() {
 
 function renderCardDeck(message) {
   $('deckCount').textContent = 'Your deck · ' + cardDeck.length + ' / ' + defaultDeck.length;
-  $('deckInstructions').textContent = message || 'Select the reserve card to swap it into your deck.';
-  for (const button of $('deckCards').children) {
+  $('deckInstructions').textContent = message || 'Select the reserve card to swap it in. Your first deck slot fights first.';
+  for (const button of $('deckCards').querySelectorAll('[data-card]')) {
     const id = button.dataset.card;
     const inDeck = cardDeck.includes(id);
-    const label = inDeck ? 'In deck' : 'Reserve';
+    const label = inDeck ? 'Deck slot ' + (cardDeck.indexOf(id) + 1) : 'Reserve';
     button.dataset.inDeck = String(inDeck);
     button.lastElementChild.textContent = label;
     button.setAttribute('aria-pressed', String(pendingReserve === id));
@@ -428,7 +467,9 @@ function chooseDeckCard(card) {
 }
 
 for (const card of starterCards) {
+  const tile = document.createElement('div');
   const button = document.createElement('button');
+  const details = document.createElement('button');
   const portrait = document.createElement('canvas');
   const name = document.createElement('strong');
   const status = document.createElement('span');
@@ -439,8 +480,265 @@ for (const card of starterCards) {
   name.textContent = D[card.fighter].name;
   button.append(portrait, name, status);
   button.onclick = () => chooseDeckCard(card);
-  $('deckCards').append(button);
+  tile.className = 'deck-card-shell';
+  details.type = 'button';
+  details.className = 'quiet';
+  details.textContent = 'View moves';
+  details.setAttribute('aria-label', 'View ' + name.textContent + ' stats and moves');
+  details.onclick = () => inspectBetaCard(card);
+  tile.append(button,details);
+  $('deckCards').append(tile);
 }
+
+const cardBattleRoster = {
+  rahul: {
+    hp: 800, attack: 90, passive: 'Thick Skin', passiveText: 'Immune to damage over time.', blocksDot: true,
+    moves: [
+      {name:'Bite', multiplier:1, reload:0, text:'1× attack.'},
+      {name:'Roar', stun:1, boost:1.5, boostTurns:3, reload:3, text:'Stuns for 1 turn and boosts your attack to 1.5× for the next 3 turns.'},
+      {name:'Armor-Piercing Bite', multiplier:1.5, pierces:true, reload:2, text:'1.5× attack. Pierces shields.'}
+    ]
+  },
+  reddy: {
+    hp: 400, attack: 80, passive: 'Integral Intimidation', passiveText: 'Reduces the active opponent’s attack by 20.', intimidates:20,
+    moves: [
+      {name:'Bite', multiplier:1, reload:0, text:'1× attack.'},
+      {name:'Rip', multiplier:1, dot:4, reload:3, text:'1× attack, followed by 4 damage ticks. The first tick deals 0.5× of the attack used by Rip, then the damage halves each turn.'},
+      {name:'Shield', shield:0.75, reload:0, text:'Blocks 75% of incoming damage for 1 opposing turn. Armor-piercing moves bypass it.'}
+    ]
+  },
+  milan: {
+    hp: 600, attack: 60, passive: 'Recovery', passiveText: 'Immune to stuns. Still takes damage from the hit.', blocksStun:true,
+    moves: [
+      {name:'Strike', multiplier:1, reload:0, text:'1× attack.'},
+      {name:'Rampage', healthFraction:0.25, reload:3, text:'Deals damage equal to 25% of the opponent’s current HP.'},
+      {name:'Pounce', multiplier:1.5, stun:2, reload:3, text:'1.5× attack. Stuns for 2 turns.'}
+    ]
+  },
+  yaan: {
+    hp: 2000, attack: 30, passive: 'Unpenetrable Armor', passiveText: 'Reduces incoming damage by 30%, including armor-piercing hits.', armor:0.30,
+    moves: [
+      {name:'Strike', multiplier:1, reload:0, text:'1× attack.'},
+      {name:'Stomp', multiplier:1.5, stun:2, reload:4, text:'1.5× attack. Stuns for 2 turns.'},
+      {name:'Ultimate Squish', multiplier:5, stun:2, reload:10, text:'5× attack. Stuns for 2 turns.'}
+    ]
+  }
+};
+
+function createCardBattle(playerDeck, cpuDeck) {
+  const makeTeam = deck => ({
+    active:0, turn:0,
+    cards:deck.map(id => ({id, hp:cardBattleRoster[id].hp, ready:[0,0,0], stun:0, dots:[], shield:0, boostUntil:0, boost:1}))
+  });
+  const battle = {player:makeTeam(playerDeck), cpu:makeTeam(cpuDeck), side:'player', winner:null, log:[]};
+  beginCardTurn(battle);
+  return battle;
+}
+
+const activeBattleCard = team => team.cards[team.active];
+const rosterCard = card => cardBattleRoster[card.id];
+const battleCardName = card => D[starterCards.find(starter => starter.id === card.id).fighter].name;
+const formatCardDamage = value => Number(value.toFixed(2)).toString();
+const dealsCardDamage = (card, amount, pierces = false) => {
+  const armor = rosterCard(card).armor || 0;
+  const shield = pierces ? 0 : card.shield;
+  const lost = Math.min(card.hp, amount * (1 - armor) * (1 - shield));
+  card.hp -= lost;
+  return lost;
+};
+
+function cardKnockout(battle, side) {
+  const team = battle[side];
+  const card = activeBattleCard(team);
+  if (card.hp > 0) return false;
+  battle.log.push(battleCardName(card) + ' was knocked out.');
+  team.active++;
+  if (!activeBattleCard(team)) battle.winner = side === 'player' ? 'cpu' : 'player';
+  else battle.log.push(battleCardName(activeBattleCard(team)) + ' enters the battle.');
+  return true;
+}
+
+function beginCardTurn(battle) {
+  const team = battle[battle.side];
+  const card = activeBattleCard(team);
+  team.turn++;
+  card.shield = 0;
+  for (const dot of card.dots) {
+    const lost = dealsCardDamage(card, dot.damage);
+    battle.log.push(battleCardName(card) + ' took ' + formatCardDamage(lost) + ' damage from Rip.');
+    dot.damage /= 2;
+    dot.remaining--;
+    if (!card.hp) break;
+  }
+  card.dots = card.dots.filter(dot => dot.remaining > 0);
+  cardKnockout(battle, battle.side);
+}
+
+function playCardMove(battle, moveIndex) {
+  if (battle.winner) return false;
+  const side = battle.side;
+  const opponent = side === 'player' ? 'cpu' : 'player';
+  const team = battle[side];
+  const card = activeBattleCard(team);
+  const target = activeBattleCard(battle[opponent]);
+  const move = rosterCard(card).moves[moveIndex];
+
+  if (card.stun > 0) {
+    card.stun--;
+    battle.log.push(battleCardName(card) + ' is stunned and misses a turn.');
+  } else {
+    if (!move || card.ready[moveIndex] > team.turn) return false;
+    card.ready[moveIndex] = team.turn + move.reload + 1;
+    const attack = Math.max(0, rosterCard(card).attack - (rosterCard(target).intimidates || 0));
+    const damage = move.healthFraction ? target.hp * move.healthFraction
+      : attack * (team.turn <= card.boostUntil ? card.boost : 1) * (move.multiplier || 0);
+    const lost = dealsCardDamage(target, damage, move.pierces);
+    battle.log.push(battleCardName(card) + ' used ' + move.name + (damage ? ' for ' + formatCardDamage(lost) + ' damage.' : '.'));
+    if (move.shield) card.shield = move.shield;
+    if (move.boost) {
+      card.boost = move.boost;
+      card.boostUntil = team.turn + move.boostTurns;
+    }
+    if (!cardKnockout(battle, opponent)) {
+      if (move.stun) {
+        if (rosterCard(target).blocksStun) battle.log.push(battleCardName(target) + ' resisted the stun.');
+        else target.stun = Math.max(target.stun, move.stun);
+      }
+      if (move.dot && lost > 0) {
+        if (rosterCard(target).blocksDot) battle.log.push(battleCardName(target) + ' blocked Rip’s damage over time.');
+        else target.dots.push({damage: damage / 2, remaining:move.dot});
+      }
+    }
+  }
+  if (!battle.winner) {
+    battle.side = opponent;
+    beginCardTurn(battle);
+  }
+  return true;
+}
+
+function cardMoveWait(team, index) {
+  return Math.max(0, activeBattleCard(team).ready[index] - team.turn);
+}
+
+let cardBattle = null;
+const cardReloadText = reload => reload ? reload + '-turn reload' : 'No reload';
+
+function inspectBetaCard(card) {
+  const data = cardBattleRoster[card.id];
+  $('cardDetailsTitle').textContent = D[card.fighter].name;
+  $('cardDetailsStats').textContent = data.hp + ' HP · ' + data.attack + ' attack';
+  $('cardDetailsPassive').textContent = data.passive + ' — ' + data.passiveText;
+  $('cardDetailsMoves').replaceChildren(...data.moves.map(move => {
+    const item = document.createElement('li');
+    const name = document.createElement('strong');
+    name.textContent = move.name + ' · ' + cardReloadText(move.reload);
+    item.append(name, document.createTextNode(' ' + move.text));
+    return item;
+  }));
+  $('cardDetails').hidden = false;
+  $('cardDetailsTitle').focus();
+}
+
+function renderCardBattle() {
+  for (const side of ['player','cpu']) {
+    const team = cardBattle[side];
+    const teamName = side === 'player' ? 'Your team' : 'CPU team';
+    const bench = team.cards.map((card, index) => {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      const status = document.createElement('span');
+      const meter = document.createElement('progress');
+      name.textContent = battleCardName(card);
+      status.textContent = card.hp ? Math.ceil(card.hp) + '/' + rosterCard(card).hp + ' HP' : 'Knocked out';
+      if (index === team.active) {
+        row.className = 'card-battle-active';
+        status.textContent += ' · Active';
+      }
+      meter.max = rosterCard(card).hp;
+      meter.value = card.hp;
+      meter.setAttribute('aria-label', name.textContent + ' health');
+      row.append(name,status,meter);
+      return row;
+    });
+    $(side + 'CardBattleTeam').replaceChildren(...bench);
+    $(side + 'CardBattleTeam').setAttribute('aria-label', teamName);
+  }
+  const winner = cardBattle.winner;
+  $('cardBattleStatus').textContent = winner ? (winner === 'player' ? 'You won the match!' : 'The CPU won the match.') : 'Your turn';
+  const choices = $('cardBattleMoves');
+  choices.replaceChildren();
+  if (!winner) {
+    const card = activeBattleCard(cardBattle.player);
+    rosterCard(card).moves.forEach((move, index) => {
+      const button = document.createElement('button');
+      const name = document.createElement('strong');
+      const detail = document.createElement('span');
+      const wait = cardMoveWait(cardBattle.player, index);
+      button.type = 'button';
+      button.className = 'deck-card';
+      button.disabled = wait > 0;
+      name.textContent = move.name;
+      detail.textContent = wait ? 'Ready in ' + wait + (wait === 1 ? ' turn' : ' turns') : move.text;
+      button.append(name,detail);
+      button.onclick = () => {
+        if (gameMode !== 'cards' || cardBattle.side !== 'player' || !playCardMove(cardBattle,index)) return;
+        runCpuCardTurns();
+        renderCardBattle();
+        (choices.querySelector('button:not(:disabled)') || $('startCardBattle')).focus();
+      };
+      choices.append(button);
+    });
+  }
+  const history = cardBattle.log.slice(-8).reverse().map(line => {
+    const item = document.createElement('li');
+    item.textContent = line;
+    return item;
+  });
+  $('cardBattleLog').replaceChildren(...history);
+  $('startCardBattle').hidden = !winner;
+}
+
+function runCpuCardTurns() {
+  while (!cardBattle.winner) {
+    if (cardBattle.side === 'player' && !activeBattleCard(cardBattle.player).stun) return;
+    if (cardBattle.side === 'player') {
+      playCardMove(cardBattle, null);
+      continue;
+    }
+    const team = cardBattle.cpu;
+    const available = rosterCard(activeBattleCard(team)).moves
+      .map((move,index) => ({move,index}))
+      .filter(({index}) => !cardMoveWait(team,index));
+    const attacks = available.filter(({move}) => !move.shield);
+    const choices = Math.random() < 0.8 ? attacks : available;
+    const choice = choices[Math.floor(Math.random() * choices.length)];
+    playCardMove(cardBattle,choice.index);
+  }
+}
+
+function showCardBattle(active) {
+  $('cardDeckBuilder').hidden = active;
+  $('cardBattle').hidden = !active;
+  $('startCardBattle').hidden = false;
+  $('startCardBattle').textContent = active ? 'Rematch' : 'Play CPU match';
+}
+
+$('startCardBattle').onclick = () => {
+  if (!account || gameMode !== 'cards') return;
+  const pool = starterCards.map(card => card.id);
+  const cpuDeck = cardDeck.map(() => pool.splice(Math.floor(Math.random() * pool.length),1)[0]);
+  cardBattle = createCardBattle(cardDeck,cpuDeck);
+  showCardBattle(true);
+  renderCardBattle();
+  $('cardBattleStatus').focus();
+};
+
+$('backToCardDeck').onclick = () => {
+  cardBattle = null;
+  showCardBattle(false);
+  $('startCardBattle').focus();
+};
 
 function showGameMode(mode, focusId) {
   gameMode = mode;
@@ -450,6 +748,9 @@ function showGameMode(mode, focusId) {
   $('cardGameView').hidden = mode !== 'cards';
   pendingReserve = null;
   if (mode === 'cards') {
+    cardBattle = null;
+    showCardBattle(false);
+    $('cardDetails').hidden = true;
     if (deckOwner !== account) {
       deckOwner = account;
       cardDeck = loadCardDeck();
@@ -461,7 +762,7 @@ function showGameMode(mode, focusId) {
         previewingDeck = false;
         if (gameMode !== 'cards' || $('menu').style.display === 'none') return;
         starterCards.forEach((card, index) => {
-          drawModelPreview($('deckCards').children[index].firstElementChild, card.fighter, 0, true);
+          drawModelPreview($('deckCards').querySelectorAll('canvas')[index], card.fighter, 0, true);
         });
       });
     }
