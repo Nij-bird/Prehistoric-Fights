@@ -2,25 +2,25 @@
 let mapOpponent=4,creatureMapBattle=false,encounterRun=null,collectionPage=0,rewardCloseCallback=null;const podiumViewed=new Set();
 const creatureKey=i=>i===6?'jersey':i===5?'sang':'sach';
 const mapDescriptions={
- 'Sach Bex':'Wibki Marshlands · Test encounter available. Fight a level 1 Buns CPU against Sach Bex.',
- 'Sang Frex':'Tessie Lake · Fight Sang Frex directly. No Sach Bex victory required. Watch out for Slime Epidemic!',
- 'Seddy Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
- 'Sahul Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
- 'Saan Yex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
- 'Silan Mex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
+ 'Bach Bex':'Wibki Marshlands · Test encounter available. Fight a level 1 Buns CPU against Bach Bex.',
+ 'Frang Frex':'Tessie Lake · Fight Frang Frex directly. No Bach Bex victory required. Watch out for Slime Epidemic!',
+ 'Reddy Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
+ 'Rahul Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
+ 'Yaan Yex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
+ 'Milan Mex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
 };
 function selectMapCreature(name,boss=false){
- const jersey=name==='Jersey Devil',available=jersey?(isDev||!!playerProfile?.sach_defeated&&!!playerProfile?.sang_defeated):!boss&&['Sach Bex','Sang Frex'].includes(name);
- if(available)mapOpponent=jersey?6:name==='Sang Frex'?5:4;
+ const jersey=name==='Jersey Devil',available=jersey?(isDev||!!playerProfile?.sach_defeated&&!!playerProfile?.sang_defeated):!boss&&['Bach Bex','Frang Frex'].includes(name);
+ if(available)mapOpponent=jersey?6:name==='Frang Frex'?5:4;
  $('mapSelectionName').textContent=name;
- $('mapSelectionDescription').textContent=jersey?(available?'Regional Boss · Fight Jersey Devil for 100% DNA. Unlock with that DNA, 500 coins and the permanent 1200 Elo achievement.':'Defeat Sach Bex and Sang Frex to open this boss fight. '+(playerProfile?.sach_defeated?'✓ Sach Bex':'○ Sach Bex')+' · '+(playerProfile?.sang_defeated?'✓ Sang Frex':'○ Sang Frex')):boss?'Coming soon. Boss encounters are not available yet.':mapDescriptions[name]||'Coming soon.';
+ $('mapSelectionDescription').textContent=jersey?(available?'Regional Boss · Fight Jersey Devil for 100% DNA. Unlock with that DNA, 500 coins and the permanent 1200 Elo achievement.':'Defeat Bach Bex and Frang Frex to open this boss fight. '+(playerProfile?.sach_defeated?'✓ Bach Bex':'○ Bach Bex')+' · '+(playerProfile?.sang_defeated?'✓ Frang Frex':'○ Frang Frex')):boss?'Coming soon. Boss encounters are not available yet.':mapDescriptions[name]||'Coming soon.';
  $('fightMapCreature').textContent='Fight '+name;$('fightMapCreature').disabled=!available;
  for(const el of document.querySelectorAll('[data-map-creature],[data-map-boss]'))el.setAttribute('aria-pressed',String((el.dataset.mapCreature||el.dataset.mapBoss)===name));
 }
 function openCreatureFight(){
  if(!account){showLogin();return}
  if(networkMode&&playing){notice('Finish your online match first.');return}
- const target=D[mapOpponent];$('creatureFightTitle').textContent='Are you ready to fight '+target.name+'?';$('mapFightDescription').textContent=mapOpponent===6?'Regional Boss: avoid the marked 7-unit dive zone. Devil flies for up to 5 seconds, then dives over 0.5 seconds. First clear grants 100% Jersey Devil DNA.':mapOpponent===5?'Fight Sang Frex at Tessie Lake with a level 1 Buns CPU. His tongue reaches 8 units; leave the slime puddle to escape its slowdown. No Sach Bex clear required.':'Fight Sach Bex with a level 1 Buns CPU. Dodge the narrow Wibki Wail beam while he channels at 35% speed.';$('beginCreatureFight').textContent='Yes, fight '+target.name;
+ const target=D[mapOpponent];$('creatureFightTitle').textContent='Are you ready to fight '+target.name+'?';$('mapFightDescription').textContent=mapOpponent===6?'Regional Boss: avoid the marked 7-unit dive zone. Devil flies for up to 5 seconds, then dives over 0.5 seconds. First clear grants 100% Jersey Devil DNA.':mapOpponent===5?'Fight Frang Frex at Tessie Lake with a level 1 Buns CPU. His tongue reaches 8 units; leave the slime puddle to escape its slowdown. No Bach Bex clear required.':'Fight Bach Bex with a level 1 Buns CPU. Dodge the narrow Wibki Wail beam while he channels at 35% speed.';$('beginCreatureFight').textContent='Yes, fight '+target.name;
  const select=$('mapFighterChoice');select.replaceChildren();
  D.forEach((d,i)=>{if(!canUseCreature(i))return;const option=document.createElement('option');option.value=String(i);option.textContent=d.name;select.append(option)});
  select.value=String(chosenFighter??0);$('mapFightNotice').textContent='';renderMapFightStats();
@@ -109,7 +109,7 @@ function renderCreatureCollection(){
  for(const [i,card] of starterCards.entries()){card.querySelector('.dev-unlock-toggle')?.remove();if(isDev)card.append(devToggleButton(i))}
  const visible=pickerOpen||chosenFighter===null;$('collectionPager').hidden=!visible;
  if(collectionPage===0)$('cards').replaceChildren(...starterCards);
- else if(collectionPage===1)$('cards').replaceChildren(futureCreatureCard('Sach Bex','marsh','sach'),futureCreatureCard('Sang Frex','marsh','sang'),regionComingSoon('desert'));
+ else if(collectionPage===1)$('cards').replaceChildren(futureCreatureCard('Bach Bex','marsh','sach'),futureCreatureCard('Frang Frex','marsh','sang'),regionComingSoon('desert'));
  else if(collectionPage===2)$('cards').replaceChildren(regionComingSoon('volcano'));
  else $('cards').replaceChildren(futureCreatureCard('CM','plains',null,true),futureCreatureCard('Grapstine','glacier',null,true),futureCreatureCard('Jersey Devil','marsh','jersey',true),regionComingSoon('desert'),regionComingSoon('volcano'));
  $('fighterPickerHeading').querySelector('h2').textContent=['Your starter creatures','Discover new creatures','Venk Volcano','Biome bosses'][collectionPage];
@@ -120,7 +120,7 @@ function setCollectionPage(page){collectionPage=page;$('collectionNotice').textC
 const collectionNotice=document.createElement('p');collectionNotice.id='collectionNotice';collectionNotice.setAttribute('role','status');$('cards').after(collectionNotice);
 for(const button of document.querySelectorAll('[data-collection-page]'))button.onclick=()=>setCollectionPage(Number(button.dataset.collectionPage));
 const collectionProfile=showProfile,collectionChosen=renderChosenFighter;
-showProfile=function(s){collectionProfile(s);renderCreatureCollection();const boss=document.querySelector('[data-map-boss="Jersey Devil"]');if(boss){const available=isDev||s?.sach_defeated&&s?.sang_defeated;boss.classList.toggle('available',!!available);boss.querySelector('small').textContent=s?.jersey_unlocked?'✓ BOSS UNLOCKED':available?'BOSS FIGHT AVAILABLE':'REGIONAL BOSS · BEAT SACH + SANG'}for(const [name,key] of [['Sach Bex','sach'],['Sang Frex','sang']]){const node=document.querySelector('[data-map-creature="'+name+'"]');if(node){node.classList.toggle('completed',!!s?.[key+'_unlocked']);node.firstChild.textContent=(s?.[key+'_unlocked']?'✓ ':'')+name+' '}}};
+showProfile=function(s){collectionProfile(s);renderCreatureCollection();const boss=document.querySelector('[data-map-boss="Jersey Devil"]');if(boss){const available=isDev||s?.sach_defeated&&s?.sang_defeated;boss.classList.toggle('available',!!available);boss.querySelector('small').textContent=s?.jersey_unlocked?'✓ BOSS UNLOCKED':available?'BOSS FIGHT AVAILABLE':'REGIONAL BOSS · BEAT BACH + FRANG'}for(const [name,key] of [['Bach Bex','sach'],['Frang Frex','sang']]){const node=document.querySelector('[data-map-creature="'+name+'"]');if(node){node.classList.toggle('completed',!!s?.[key+'_unlocked']);node.firstChild.textContent=(s?.[key+'_unlocked']?'✓ ':'')+name+' '}}};
 renderChosenFighter=function(){collectionChosen();renderCreatureCollection()};
 renderCreatureCollection();
 
