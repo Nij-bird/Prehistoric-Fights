@@ -1,23 +1,25 @@
 'use strict';
-let creatureMapBattle=false,encounterRun=null,collectionPage=0,rewardCloseCallback=null;const podiumViewed=new Set();
+let mapOpponent=4,creatureMapBattle=false,encounterRun=null,collectionPage=0,rewardCloseCallback=null;const podiumViewed=new Set();
 const mapDescriptions={
  'Sach Bex':'Wibki Marshlands · Test encounter available. Fight a level 1 Buns CPU against Sach Bex.',
- 'Sang Frex':'Tessie Lake · Coming soon. This encounter is not available yet.',
+ 'Sang Frex':'Tessie Lake · Fight Sang Frex directly. No Sach Bex victory required. Watch out for Slime Epidemic!',
  'Seddy Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
  'Sahul Rex':'Meckgraw Plains · ✓ Starter creature available. Map encounter coming soon.',
  'Saan Yex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
  'Silan Mex':'Grapstine Glaciers · ✓ Starter creature available. Map encounter coming soon.',
 };
 function selectMapCreature(name,boss=false){
+ if(!boss&&['Sach Bex','Sang Frex'].includes(name))mapOpponent=name==='Sang Frex'?5:4;
  $('mapSelectionName').textContent=name;
  $('mapSelectionDescription').textContent=boss?'Coming soon. Boss encounters are not available yet.':mapDescriptions[name]||'Unlock later.';
  $('fightMapCreature').textContent='Fight '+name;
- $('fightMapCreature').disabled=boss||name!=='Sach Bex';
- for(const el of document.querySelectorAll('[data-map-creature="Sach Bex"]'))el.setAttribute('aria-pressed',String(!boss&&name==='Sach Bex'));
+ $('fightMapCreature').disabled=boss||!['Sach Bex','Sang Frex'].includes(name);
+ for(const el of document.querySelectorAll('[data-map-creature]'))el.setAttribute('aria-pressed',String(!boss&&el.dataset.mapCreature===name));
 }
 function openCreatureFight(){
  if(!account){showLogin();return}
  if(networkMode&&playing){notice('Finish your online match first.');return}
+ const target=D[mapOpponent];$('creatureFightTitle').textContent='Are you ready to fight '+target.name+'?';$('mapFightDescription').textContent=mapOpponent===5?'Fight Sang Frex at Tessie Lake with a level 1 Buns CPU. His tongue reaches 8 units; leave the slime puddle to escape its slowdown. No Sach Bex clear required.':'Fight Sach Bex with a level 1 Buns CPU. Dodge the narrow Wibki Wail beam while he channels at 35% speed.';$('beginCreatureFight').textContent='Yes, fight '+target.name;
  const select=$('mapFighterChoice');select.replaceChildren();
  D.forEach((d,i)=>{if(!canUseCreature(i))return;const option=document.createElement('option');option.value=String(i);option.textContent=d.name;select.append(option)});
  select.value=String(chosenFighter??0);$('mapFightNotice').textContent='';renderMapFightStats();
@@ -30,12 +32,12 @@ async function beginCreatureFight(){
  const button=$('beginCreatureFight');button.disabled=true;$('mapFighterChoice').disabled=true;
  try{
   if(chosenFighter!==fighter){const r=await api('fighter',{fighter});showProfile(r.stats);if(chosenFighter!==fighter)throw Error('Could not select that fighter. Try again.')}
-  const encounter=await api('creature/start',{});
+  const encounter=await api('creature/start',{creature:mapOpponent===5?'sang':'sach'});
   const previousLevel=cpuLevel;cpuLevel=1;
-  try{networkMode=false;start(fighter,4)}finally{cpuLevel=previousLevel}
+  try{networkMode=false;start(fighter,encounter.opponent)}finally{cpuLevel=previousLevel}
   if(!playing)throw Error('Choose your fighter before starting.');
-  creatureMapBattle=true;encounterRun={id:encounter.id,kind:'creature',rewardEligible:encounter.rewardEligible!==false,trace:[],finished:false,won:false};actors[1].encounterRandom=mapSeededRandom(encounter.seed);actors[1].aiLevel=1;
-  $('creatureFightDialog').close();say('SACH BEX · WIBKI MARSHLANDS · Buns CPU');
+  creatureMapBattle=true;encounterRun={id:encounter.id,kind:'creature',opponent:encounter.opponent,creature:encounter.opponent===5?'sang':'sach',rewardEligible:encounter.rewardEligible!==false,trace:[],finished:false,won:false};actors[1].encounterRandom=mapSeededRandom(encounter.seed);actors[1].aiLevel=1;
+  $('creatureFightDialog').close();say(D[encounter.opponent].name.toUpperCase()+' · '+(encounter.opponent===5?'TESSIE LAKE':'WIBKI MARSHLANDS')+' · Buns CPU');
  }catch(error){$('mapFightNotice').textContent=error.message}
  finally{button.disabled=false;$('mapFighterChoice').disabled=false}
 }
@@ -47,7 +49,7 @@ $('mapFighterChoice').onchange=renderMapFightStats;
 $('beginCreatureFight').onclick=beginCreatureFight;
 $('cancelCreatureFight').onclick=()=>$('creatureFightDialog').close();
 const ordinaryRematch=$('again').onclick;
-$('again').onclick=async()=>{if(creatureMapBattle&&!networkMode&&!spectating){if(encounterRun?.finished&&(!encounterRun.rewardEligible||playerProfile?.sach_defeated)){openCreatureFight();return}if(encounterRun&&(encounterRun.won||actors[0]?.hp>0&&actors[1]?.hp<=0)){encounterRun.finished=true;encounterRun.won=true;return openCreatureRewards()}localMenu();showView('home');return}return ordinaryRematch()};
+$('again').onclick=async()=>{if(creatureMapBattle&&!networkMode&&!spectating){if(encounterRun?.finished&&(!encounterRun.rewardEligible||playerProfile?.[(encounterRun?.creature||'sach')+'_defeated'])){openCreatureFight();return}if(encounterRun&&(encounterRun.won||actors[0]?.hp>0&&actors[1]?.hp<=0)){encounterRun.finished=true;encounterRun.won=true;return openCreatureRewards()}localMenu();showView('home');return}return ordinaryRematch()};
 const ordinaryStart=start;
 start=function(...args){creatureMapBattle=false;encounterRun=null;return ordinaryStart(...args)};
 
@@ -61,11 +63,12 @@ step=function(dt){
  const recording=!!encounterRun&&playing&&!paused&&!networkMode&&!spectating;
  if(recording&&actors.every(a=>a.hp>0)){const v=movementVector(),entry=[0,dt,v.x,v.z];if(dashQueued)entry.push(dashQueued.x,dashQueued.z);recordEncounter(entry)}
  mapStep(dt);
- if(recording&&!playing){const run=encounterRun;run.finished=true;run.won=actors[0].hp>0&&actors[1].hp<=0;if(run.kind==='cpu'){if(run.won)settleCpuRewards(run);else{$('viewBattleRewards').hidden=true;$('summary').textContent+=' · No coins for defeat.'}return}const eligible=run.rewardEligible&&!playerProfile?.sach_defeated;$('choose').hidden=run.won&&eligible;$('exit').style.display='none';$('again').disabled=false;$('again').hidden=false;$('again').textContent=run.won&&eligible?'Move on to rewards':'Rematch';if(run.won)$('summary').textContent=eligible?'Sach Bex defeated! Your first-clear DNA and coins are waiting.':'Sach Bex defeated again. First-clear rewards already collected.'}
+ if(recording&&!playing){const run=encounterRun;run.finished=true;run.won=actors[0].hp>0&&actors[1].hp<=0;if(run.kind==='cpu'){if(run.won)settleCpuRewards(run);else{$('viewBattleRewards').hidden=true;$('summary').textContent+=' · No coins for defeat.'}return}const eligible=run.rewardEligible&&!playerProfile?.[(encounterRun?.creature||'sach')+'_defeated'];$('choose').hidden=run.won&&eligible;$('exit').style.display='none';$('again').disabled=false;$('again').hidden=false;$('again').textContent=run.won&&eligible?'Move on to rewards':'Rematch';if(run.won)$('summary').textContent=eligible?D[run.opponent??4].name+' defeated! Your first-clear DNA and coins are waiting.':D[run.opponent??4].name+' defeated again. First-clear rewards already collected.'}
 
 };
 async function openCreatureRewards(){
  if(!encounterRun?.won)return;
+ $('rewardDnaName').textContent=D[encounterRun.opponent??4].name+' DNA';
  rewardCloseCallback=null;$('creatureRewardsDialog').classList.remove('coins-only');$('creatureRewardsDialog').querySelector('.dna-reward').hidden=false;$('rewardsHeading').textContent='Your rewards';$('closeCreatureRewards').textContent='Back to Home';
  const dialog=$('creatureRewardsDialog');if(!dialog.open)dialog.showModal();
  $('closeCreatureRewards').disabled=false;$('retryCreatureRewards').hidden=true;$('rewardDna').textContent='0%';$('rewardCoins').textContent='0';dialog.classList.remove('revealing');$('rewardsNotice').textContent='Collecting your rewards…';
@@ -87,16 +90,16 @@ starterCards.forEach((card,i)=>{card.dataset.biome=i<2?'plains':'glacier';const 
 function requirementRow(label,value,required,suffix=''){
  const row=document.createElement('div');row.className='unlock-requirement';const title=document.createElement('span'),amount=document.createElement('strong'),bar=document.createElement('progress');title.textContent=label;amount.textContent=(value>=required?'✓ ':'')+value+suffix+' / '+required+suffix;bar.max=required;bar.value=Math.min(value,required);bar.setAttribute('aria-label',label+' progress');row.classList.toggle('met',value>=required);row.append(title,amount,bar);return row;
 }
-function canUseCreature(i){return i<4||i===4&&(!!playerProfile?.sach_unlocked||isDev&&!!(playerProfile?.dev_mask&16))}
+function canUseCreature(i){return !!D[i]&&(i<4||!!playerProfile?.[(i===5?'sang':'sach')+'_unlocked']||isDev&&!!(playerProfile?.dev_mask&(1<<i)))}
 function devToggleButton(i){const button=document.createElement('button');button.type='button';button.className='dev-unlock-toggle';button.dataset.devFighter=String(i);const enabled=!!(playerProfile?.dev_mask&(1<<i));button.textContent=enabled?'Dev Lock':'Dev Unlock';button.setAttribute('aria-pressed',String(enabled));button.onclick=async()=>{button.disabled=true;try{const r=await api('creature/dev-toggle',{fighter:i});showProfile(r.stats)}catch(error){$('collectionNotice').textContent=error.message;button.disabled=false}};return button}
 function futureCreatureCard(name,biome,key=null,boss=false){
  const card=document.createElement('article');card.className='card future-creature'+(boss?' boss-creature':'');card.dataset.biome=biome;
- const owned=!!(key&&playerProfile?.[key+'_unlocked']),implemented=key==='sach',devAccess=implemented&&isDev&&!!(playerProfile?.dev_mask&16);card.classList.toggle('is-locked',!owned&&!devAccess);card.classList.toggle('is-unlocked',owned||devAccess);
+ const owned=!!(key&&playerProfile?.[key+'_unlocked']),index=key==='sang'?5:4,implemented=key==='sach'||key==='sang',devAccess=implemented&&isDev&&!!(playerProfile?.dev_mask&(1<<index));card.classList.toggle('is-locked',!owned&&!devAccess);card.classList.toggle('is-unlocked',owned||devAccess);
  const tag=document.createElement('div');tag.className='collection-biome';tag.textContent=biomeColors[biome];const body=document.createElement('div');body.className='content';const badge=document.createElement('span');badge.className='collection-lock';badge.textContent=devAccess?'DEV UNLOCKED':owned?'✓ UNLOCKED':boss?'BOSS · COMING SOON':implemented?'LOCKED':'COMING SOON';const title=document.createElement('h3');title.textContent=name;body.append(badge,title);if(!implemented){const coming=document.createElement('p');coming.className='coming-soon-note';coming.textContent='Coming soon · Not playable yet';body.append(coming)}
- if(implemented){const preview=document.createElement('canvas');preview.id='sachCardPreview';preview.setAttribute('aria-label','Sach Bex 3D preview');card.append(preview);const stats=document.createElement('p');stats.textContent='900 HP · 50 Max Attack · 50 Speed · 6-unit bite range';const special=document.createElement('p');special.textContent='Wibki Wail · 150 damage/s · 10 × 2.5 units · 1s wind-up + 3s channel · 30s cooldown';body.append(stats,special)}
+ if(implemented){const preview=document.createElement('canvas');preview.id=key+'CardPreview';preview.setAttribute('aria-label',name+' 3D preview');card.append(preview);const stats=document.createElement('p');stats.textContent=key==='sang'?'650 HP · 55 Max Attack · 35 Speed · 8-unit tongue range':'900 HP · 50 Max Attack · 50 Speed · 6-unit bite range';const special=document.createElement('p');special.textContent=key==='sang'?'Slime Epidemic · stationary 10-unit radius · 8s duration · +30 own speed / −40% enemy speed inside · 25s cooldown':'Wibki Wail · 150 damage/s · 10 × 2.5 units · 1s wind-up + 3s channel · 30s cooldown';body.append(stats,special)}
  if(key&&!owned||implemented&&isDev){const dna=playerProfile?.[key+'_dna']||0,coins=playerProfile?.coins||0;body.append(requirementRow(name+' DNA',dna,100,'%'),requirementRow('Coins',coins,250));if(!owned){const unlock=document.createElement('button');unlock.className='primary';unlock.textContent=dna>=100&&coins>=250?'Unlock '+name:'Requirements not met';unlock.disabled=dna<100||coins<250;unlock.dataset.unlock=key;unlock.onclick=async()=>{unlock.disabled=true;try{const r=await api('creature/unlock',{creature:key});showProfile(r.stats)}catch(error){$('collectionNotice').textContent=error.message;renderCreatureCollection()}};body.append(unlock)}}else if(!implemented){const note=document.createElement('p');note.textContent=owned?'Combat coming soon. Your creature is unlocked.':'Coming soon';body.append(note)}
- if(implemented&&isDev)body.append(devToggleButton(4));
- if(implemented&&(owned||devAccess)){const choose=document.createElement('button');choose.type='button';choose.className='primary';choose.textContent='Choose Sach Bex';choose.dataset.pick='4';choose.onclick=()=>selectFighter(4);body.append(choose)}
+ if(implemented&&isDev)body.append(devToggleButton(index));
+ if(implemented&&(owned||devAccess)){const choose=document.createElement('button');choose.type='button';choose.className='primary';choose.textContent='Choose '+name;choose.dataset.pick=String(index);choose.onclick=()=>selectFighter(index);body.append(choose)}
  card.append(tag,body);return card;
 }
 function regionComingSoon(biome){const card=document.createElement('article');card.className='card future-creature coming-region';card.dataset.biome=biome;const body=document.createElement('div');body.className='content';const title=document.createElement('h3');title.textContent=biomeColors[biome];const note=document.createElement('p');note.textContent='Coming soon';body.append(title,note);card.append(body);return card}
@@ -116,7 +119,7 @@ function setCollectionPage(page){collectionPage=page;$('collectionNotice').textC
 const collectionNotice=document.createElement('p');collectionNotice.id='collectionNotice';collectionNotice.setAttribute('role','status');$('cards').after(collectionNotice);
 for(const button of document.querySelectorAll('[data-collection-page]'))button.onclick=()=>setCollectionPage(Number(button.dataset.collectionPage));
 const collectionProfile=showProfile,collectionChosen=renderChosenFighter;
-showProfile=function(s){collectionProfile(s);renderCreatureCollection();const sach=document.querySelector('[data-map-creature="Sach Bex"]');if(sach){sach.classList.toggle('completed',!!s?.sach_unlocked);sach.firstChild.textContent=s?.sach_unlocked?'✓ Sach Bex ':'Sach Bex '}};
+showProfile=function(s){collectionProfile(s);renderCreatureCollection();for(const [name,key] of [['Sach Bex','sach'],['Sang Frex','sang']]){const node=document.querySelector('[data-map-creature="'+name+'"]');if(node){node.classList.toggle('completed',!!s?.[key+'_unlocked']);node.firstChild.textContent=(s?.[key+'_unlocked']?'✓ ':'')+name+' '}}};
 renderChosenFighter=function(){collectionChosen();renderCreatureCollection()};
 renderCreatureCollection();
 
