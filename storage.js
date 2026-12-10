@@ -8,7 +8,7 @@ export async function openStore(){
   for(const key of ['sslmode','sslcert','sslkey','sslrootcert'])url.searchParams.delete(key);
   const pool=new Pool({connectionString:url.toString(),max:3,connectionTimeoutMillis:10000,idleTimeoutMillis:30000,ssl:{rejectUnauthorized:true,...(process.env.DATABASE_CA_CERT?{ca:process.env.DATABASE_CA_CERT.replaceAll('\\n','\n')}:{})}});
   pool.on('error',()=>console.error('Database connection interrupted; reconnecting on next request.'));
-  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships|update_ideas)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
+  const convert=sql=>{let n=0;return sql.replace(/\b(users|sessions|results|championships|update_ideas|creature_encounters)\b/g,'pf_private.$1').replaceAll('?',()=>'$'+(++n))};
   query=async(sql,args=[])=>{let r=await pool.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}};
   transaction=async fn=>{let c=await pool.connect();try{await c.query('BEGIN');let r=await fn(async(sql,args=[])=>{let r=await c.query(convert(sql),args);return {rows:r.rows,changes:r.rowCount}});await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
   await pool.query('CREATE SCHEMA IF NOT EXISTS pf_private');
@@ -27,19 +27,25 @@ export async function openStore(){
   else{let {rows}=await query('SELECT * FROM users LIMIT 1');try{await query(`SELECT ${column} FROM users LIMIT 1`)}catch{await query(`ALTER TABLE users ADD COLUMN ${column} INTEGER NOT NULL DEFAULT ${column==='rating'?1000:0}`)}}
  }
  if(kind==='postgres')await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS fighter INTEGER');else{try{await query('SELECT fighter FROM users LIMIT 1')}catch{await query('ALTER TABLE users ADD COLUMN fighter INTEGER')}}
+ for(const column of ['coins','sach_dna','sang_dna','sach_unlocked','sang_unlocked']){if(kind==='postgres')await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ${column} INTEGER NOT NULL DEFAULT 0`);else{try{await query(`SELECT ${column} FROM users LIMIT 1`)}catch{await query(`ALTER TABLE users ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)}}}
+ await query('CREATE TABLE IF NOT EXISTS creature_encounters (id TEXT PRIMARY KEY,name TEXT NOT NULL,fighter INTEGER NOT NULL,seed INTEGER NOT NULL,started BIGINT NOT NULL,claimed INTEGER NOT NULL DEFAULT 0)');
  await query('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,expires BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY,player1 TEXT NOT NULL,player2 TEXT NOT NULL,winner TEXT,finished BIGINT NOT NULL)');
  await query('CREATE TABLE IF NOT EXISTS championships (id TEXT PRIMARY KEY,title TEXT NOT NULL,starts BIGINT NOT NULL,ends BIGINT NOT NULL,created_by TEXT NOT NULL)');
  if(kind==='postgres')await query('ALTER TABLE championships ADD COLUMN IF NOT EXISTS config TEXT');else{try{await query('SELECT config FROM championships LIMIT 1')}catch{await query('ALTER TABLE championships ADD COLUMN config TEXT')}}
  await query('CREATE TABLE IF NOT EXISTS update_ideas (id TEXT PRIMARY KEY,sender TEXT NOT NULL,body TEXT NOT NULL,submitted BIGINT NOT NULL)');
  return {kind,close,
+  createEncounter:async(id,name,fighter,seed)=>query('INSERT INTO creature_encounters (id,name,fighter,seed,started) VALUES (?,?,?,?,?)',[id,name,fighter,seed,Date.now()]),
+  encounter:async(id,name)=>(await query('SELECT * FROM creature_encounters WHERE id=? AND name=?',[id,name])).rows[0],
+  claimEncounter:async(id,name)=>transaction(async q=>{const row=(await q('SELECT * FROM creature_encounters WHERE id=? AND name=?'+(kind==='postgres'?' FOR UPDATE':''),[id,name])).rows[0];if(!row)throw Error('Encounter unavailable');if(row.claimed)return false;await q('UPDATE users SET coins=coins+100,sach_dna=sach_dna+100 WHERE name=?',[name]);await q('UPDATE creature_encounters SET claimed=1 WHERE id=? AND name=?',[id,name]);return true}),
+  unlockCreature:async(name,creature)=>{if(!['sach','sang'].includes(creature))throw Error('Coming soon');const dna=creature+'_dna',owned=creature+'_unlocked';return transaction(async q=>{const row=(await q('SELECT '+owned+' AS owned FROM users WHERE name=?'+(kind==='postgres'?' FOR UPDATE':''),[name])).rows[0];if(row?.owned)return {unlocked:true,alreadyOwned:true};const r=await q(`UPDATE users SET coins=coins-250,${dna}=${dna}-100,${owned}=1 WHERE name=? AND coins>=250 AND ${dna}>=100 AND ${owned}=0`,[name]);return {unlocked:!!r.changes,alreadyOwned:false}})},
   addUpdateIdea:async(id,sender,body)=>query('INSERT INTO update_ideas (id,sender,body,submitted) VALUES (?,?,?,?)',[id,sender,body,Date.now()]),
   updateIdeas:async(offset)=> (await query('SELECT id,sender,body,submitted FROM update_ideas ORDER BY submitted DESC,id DESC LIMIT 51 OFFSET ?',[offset])).rows,
   championships:async()=> (await query('SELECT id,title,starts,ends,created_by,config FROM championships WHERE starts<=? AND ends>? ORDER BY starts DESC',[Date.now(),Date.now()])).rows.map(c=>({...c,config:c.config?JSON.parse(c.config):null})),
   createChampionship:async(id,title,ends,creator,config=null)=>query('INSERT INTO championships (id,title,starts,ends,created_by,config) VALUES (?,?,?,?,?,?)',[id,title,Date.now(),ends,creator,config?JSON.stringify(config):null]),
   endChampionship:async id=>query('UPDATE championships SET ends=? WHERE id=?',[Date.now(),id]),
   prepare(sql){return {get:async(...args)=>(await query(sql,args)).rows[0],run:async(...args)=>query(sql,args)}},
-  stats:async name=>(await query('SELECT name,wins,losses,draws,rating,fighter FROM users WHERE name=?',[name])).rows[0],
+  stats:async name=>(await query('SELECT name,wins,losses,draws,rating,fighter,coins,sach_dna,sang_dna,sach_unlocked,sang_unlocked FROM users WHERE name=?',[name])).rows[0],
   createSession:async(name,expectedHash,token,expires)=>transaction(async q=>{const row=(await q('SELECT hash FROM users WHERE name=?'+(kind==='postgres'?' FOR SHARE':''),[name])).rows[0];if(!row||row.hash!==expectedHash)return false;await q('INSERT INTO sessions (token,name,expires) VALUES (?,?,?)',[token,name,expires]);return true}),
   changePassword:async(name,oldHash,salt,newHash,currentSession)=>transaction(async q=>{const updated=await q('UPDATE users SET salt=?,hash=? WHERE name=? AND hash=?',[salt,newHash,name,oldHash]);if(!updated.changes)return false;await q('DELETE FROM sessions WHERE name=? AND token<>?',[name,currentSession]);return true}),
   chooseFighter:async(name,fighter)=>{await query('UPDATE users SET fighter=? WHERE name=?',[fighter,name]);return (await query('SELECT fighter FROM users WHERE name=?',[name])).rows[0]?.fighter},

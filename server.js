@@ -1,3 +1,4 @@
+import {verifyEncounter} from './encounter.js';
 import {championshipConfig,nearestOpponent,spawnFfa,stepFfa} from './championship.js';
 import http from 'node:http';
 import {readRelease} from './release.js';
@@ -83,7 +84,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)fail('Invalid origin',403);
  if(!req.headers['content-type']?.startsWith('application/json'))fail('JSON required',415);
  const ip=req.socket.remoteAddress||'unknown';if(path==='/api/input'&&user){if(limited('input:'+user.name,2400))fail('Too many movement updates',429)}else if(limited('all:'+ip,1500))fail('Slow down',429);
- let body='';for await(let chunk of req){body+=chunk;if(body.length>4096)fail('Request too large',413)}let b;try{b=JSON.parse(body||'{}')}catch{fail('Invalid JSON')}if(!b||typeof b!=='object'||Array.isArray(b))fail('Invalid request');
+ let body='';for await(let chunk of req){body+=chunk;if(body.length>(path==='/api/creature/claim'?8000000:4096))fail('Request too large',413)}let b;try{b=JSON.parse(body||'{}')}catch{fail('Invalid JSON')}if(!b||typeof b!=='object'||Array.isArray(b))fail('Invalid request');
  if(path==='/api/register'||path==='/api/login'){
   if(limited('auth:'+ip,12)||limited('name:'+String(b.name).toLowerCase(),12))fail('Too many attempts. Try again in a minute.',429);
   const name=String(b.name||'').toLowerCase(),password=b.password;
@@ -97,6 +98,9 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(path==='/api/creature/start'){if(limited('encounter-start:'+user.name,15))fail('Try again in a moment.',429);if(membership.has(user.name)&&rooms.get(membership.get(user.name))?.phase==='playing')fail('Finish your online match first.',409);const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose a fighter first.',409);const id=randomUUID(),seed=randomBytes(4).readUInt32LE(0)&0x7fffffff;await db.createEncounter(id,user.name,profile.fighter,seed);json({id,seed,fighter:profile.fighter});return}
+ if(path==='/api/creature/claim'){if(typeof b.id!=='string')fail('Encounter unavailable.',404);const encounter=await db.encounter(b.id,user.name);if(!encounter)fail('Encounter unavailable.',404);if(!encounter.claimed){if(Date.now()-Number(encounter.started)>86400000)fail('This encounter expired. Fight again.',409);if(limited('encounter-claim:'+user.name,12))fail('Try again in a moment.',429);if(!await verifyEncounter(encounter.fighter,encounter.seed,b.trace))fail('A completed Sach Bex victory is required.',409)}const granted=await db.claimEncounter(b.id,user.name),stats=await db.stats(user.name);emit(user.name,{type:'profile',stats});json({granted,stats,rewards:{coins:100,sach_dna:100}});return}
+ if(path==='/api/creature/unlock'){if(!['sach','sang'].includes(b.creature))fail('Coming soon.',400);const result=await db.unlockCreature(user.name,b.creature);if(!result.unlocked)fail('You need 100% DNA and 250 coins to unlock this creature.',409);const stats=await db.stats(user.name);emit(user.name,{type:'profile',stats});json({...result,stats});return}
  if(path==='/api/championship/end'){
   const room=[...rooms.values()].find(r=>r.mode==='ffa'&&r.championshipId===b.id);
   if(!room)fail('Championship unavailable.',404);
