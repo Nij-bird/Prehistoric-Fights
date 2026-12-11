@@ -40,6 +40,7 @@ async function endFfa(room,message){if(room.ending)return;room.ending=true;try{a
 async function leave(name){const code=membership.get(name),r=rooms.get(code);if(!r)return;if(r.mode==='ffa'){membership.delete(name);const p=r.players.find(p=>p.name===name);if(p){if(r.phase==='playing'){p.left=true;p.a.hp=0;p.input=blank()}else r.players=r.players.filter(p=>p.name!==name)}emit(name,{type:'left',message:'You left the championship.'});const remaining=r.players.filter(p=>!p.left&&membership.get(p.name)===r.code);if(!remaining.length){await endFfa(r,'The championship ended because all players left.');return}if(r.host===name){r.host=remaining[0].name;emitRoomEvent(r,{type:'host_changed',host:r.host})}broadcast(r);return}if(r.phase==='waiting'&&r.host!==name){membership.delete(name);r.players=r.players.filter(p=>p.name!==name);emit(name,{type:'left',message:'You left the room.'});broadcast(r);return}membership.delete(name);r.players.forEach(p=>{membership.delete(p.name);emit(p.name,{type:'left',message:'Room closed. Create or join another room.'})});endWatching(r,'The room was closed.');rooms.delete(code)}
 function limited(key,max,period=60000){let now=Date.now(),b=limits.get(key);if(!b||now>b.until){b={n:0,until:now+period};limits.set(key,b)}return ++b.n>max}
 function fail(message,status=400){throw Object.assign(Error(message),{status})}
+const canPlayCardBeta = user => user?.name === 'venku067' || user?.name === 'shadowmanish';
 const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
  const path=new URL(req.url,'http://localhost').pathname;
@@ -47,18 +48,22 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/api/update'){json(GAME_RELEASE);return}
  if(path==='/health'){res.end('ok');return}
  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(readFileSync(new URL('./public/index.html',import.meta.url),'utf8').replace('</head>','<meta name="game-build" content="'+htmlAttribute(GAME_RELEASE.id)+'"></head>'));return}
- if(req.method==='GET'&&/^\/card-portraits\/(?:rahul|reddy|yaan|milan)(?:-hd)?\.jpg$/.test(path)){
-  const portrait=readFileSync(new URL('./public'+path,import.meta.url));
-  res.setHeader('Content-Type','image/jpeg');
-  res.setHeader('Cache-Control','public, max-age=3600');
-  res.end(portrait);
+ const cardAsset=path==='/card-beta.js'||/^\/card-portraits\/(?:rahul|reddy|yaan|milan)(?:-hd)?\.jpg$/.test(path);
+ if(req.method==='GET'&&['/creature-map.js','/creature-map.css','/qol.js','/qol.css'].includes(path)){res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');res.setHeader('Cache-Control','no-cache');res.end(readFileSync(new URL('./public'+path,import.meta.url),'utf8'));return}
+ if(!path.startsWith('/api/')&&!cardAsset)fail('Not found',404);
+ const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
+ if(cardAsset){
+  if(req.method!=='GET')fail('Not found',404);
+  if(!user)fail('Log in first',401);
+  if(!canPlayCardBeta(user))fail('Card Game is in progress.',403);
+  const content=readFileSync(new URL('./public'+path,import.meta.url));
+  res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript; charset=utf-8':'image/jpeg');
+  res.setHeader('Cache-Control','private, no-store');
+  res.end(content);
   return;
  }
- if(req.method==='GET'&&['/creature-map.js','/creature-map.css','/qol.js','/qol.css'].includes(path)){res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');res.setHeader('Cache-Control','no-cache');res.end(readFileSync(new URL('./public'+path,import.meta.url),'utf8'));return}
- if(!path.startsWith('/api/'))fail('Not found',404);
- const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
  if(req.method==='GET'&&path==='/api/leaderboard'){if(!user)fail('Log in first',401);json({players:await db.topRatings()});return}
- if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,accountNotice:user?await db.pendingAccountNotice(user.name):null,isDev:user?.name==='venku067'});return}
+ if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,accountNotice:user?await db.pendingAccountNotice(user.name):null,isDev:user?.name==='venku067',canPlayCardBeta:canPlayCardBeta(user)});return}
  if(req.method==='GET'&&path==='/api/room'){if(!user)fail('Log in first',401);const room=rooms.get(membership.get(user.name));json({room:room?snapshot(room):null});return}
  if(req.method==='GET'&&path==='/api/championships'){if(!user)fail('Log in first',401);json({championships:await championshipListings()});return}
  if(req.method==='GET'&&path==='/api/live'){if(!user)fail('Log in first',401);await championshipListings();const games=[...rooms.values()].filter(r=>r.phase==='playing'||r.mode==='ffa').map(liveBrief),championships=(await db.championships()).map(c=>({id:c.id,title:c.title,games:games.filter(g=>g.championshipId===c.id)}));json({games,championships});return}
