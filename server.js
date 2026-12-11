@@ -1,3 +1,4 @@
+import {createCardRooms} from './card-rooms.js';
 import {startDuelReview,recordBite,stepDuelReview,finishDuelReview} from './match-review.js';
 import {verifyEncounter} from './encounter.js';
 import {championshipConfig,nearestOpponent,spawnFfa,stepFfa} from './championship.js';
@@ -40,6 +41,7 @@ async function endFfa(room,message){if(room.ending)return;room.ending=true;try{a
 async function leave(name){const code=membership.get(name),r=rooms.get(code);if(!r)return;if(r.mode==='ffa'){membership.delete(name);const p=r.players.find(p=>p.name===name);if(p){if(r.phase==='playing'){p.left=true;p.a.hp=0;p.input=blank()}else r.players=r.players.filter(p=>p.name!==name)}emit(name,{type:'left',message:'You left the championship.'});const remaining=r.players.filter(p=>!p.left&&membership.get(p.name)===r.code);if(!remaining.length){await endFfa(r,'The championship ended because all players left.');return}if(r.host===name){r.host=remaining[0].name;emitRoomEvent(r,{type:'host_changed',host:r.host})}broadcast(r);return}if(r.phase==='waiting'&&r.host!==name){membership.delete(name);r.players=r.players.filter(p=>p.name!==name);emit(name,{type:'left',message:'You left the room.'});broadcast(r);return}membership.delete(name);r.players.forEach(p=>{membership.delete(p.name);emit(p.name,{type:'left',message:'Room closed. Create or join another room.'})});endWatching(r,'The room was closed.');rooms.delete(code)}
 function limited(key,max,period=60000){let now=Date.now(),b=limits.get(key);if(!b||now>b.until){b={n:0,until:now+period};limits.set(key,b)}return ++b.n>max}
 function fail(message,status=400){throw Object.assign(Error(message),{status})}
+const cardRooms = createCardRooms();
 const canPlayCardBeta = user => user?.name === 'venku067' || user?.name === 'shadowmanish';
 const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');
@@ -48,7 +50,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(req.method==='GET'&&path==='/api/update'){json(GAME_RELEASE);return}
  if(path==='/health'){res.end('ok');return}
  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(readFileSync(new URL('./public/index.html',import.meta.url),'utf8').replace('</head>','<meta name="game-build" content="'+htmlAttribute(GAME_RELEASE.id)+'"></head>'));return}
- const cardAsset=path==='/card-beta.js'||/^\/card-portraits\/(?:rahul|reddy|yaan|milan)(?:-hd)?\.jpg$/.test(path);
+ const cardAsset=['/card-beta.js','/card-rules.js'].includes(path)||/^\/card-portraits\/(?:rahul|reddy|yaan|milan)(?:-hd)?\.jpg$/.test(path);
  if(req.method==='GET'&&['/creature-map.js','/creature-map.css','/qol.js','/qol.css'].includes(path)){res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8');res.setHeader('Cache-Control','no-cache');res.end(readFileSync(new URL('./public'+path,import.meta.url),'utf8'));return}
  if(!path.startsWith('/api/')&&!cardAsset)fail('Not found',404);
  const token=req.headers.cookie?.match(/(?:^|; )session=([a-f0-9]{64})/)?.[1];let user=null;if(token){const key=hash(token),cached=sessionCache.get(key);if(cached&&cached.until>Date.now())user=cached.user;else{user=await db.prepare('SELECT name,expires FROM sessions WHERE token=? AND expires>?').get(key,Date.now());if(user)sessionCache.set(key,{user,until:Math.min(Number(user.expires),Date.now()+30000)})}}
@@ -61,6 +63,12 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Cache-Control','private, no-store');
   res.end(content);
   return;
+ }
+ const cardRoomRoute=path==='/api/card-room';
+ if(cardRoomRoute){
+  if(!user)fail('Log in first',401);
+  if(!canPlayCardBeta(user))fail('Card Game is in progress.',403);
+  if(req.method==='GET'){json(cardRooms.handle(user.name,null,fail));return}
  }
  if(req.method==='GET'&&path==='/api/leaderboard'){if(!user)fail('Log in first',401);json({players:await db.topRatings()});return}
  if(req.method==='GET'&&path==='/api/me'){json({ratingRule:RATING_RULE,name:user?.name||null,stats:user?await db.stats(user.name):null,accountNotice:user?await db.pendingAccountNotice(user.name):null,isDev:user?.name==='venku067',canPlayCardBeta:canPlayCardBeta(user)});return}
@@ -113,6 +121,7 @@ const server=http.createServer(async(req,res)=>{try{
   res.setHeader('Set-Cookie',`session=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`);json({name});return;
  }
  if(!user)fail('Log in first',401);
+ if(cardRoomRoute){json(cardRooms.handle(user.name,b,fail));return}
  if(path==='/api/account-notice/ack'){if(typeof b.id!=='string'||!await db.acknowledgeAccountNotice(user.name,b.id))fail('Notice unavailable.',404);json({ok:true,notice:await db.pendingAccountNotice(user.name)});return}
  if(path==='/api/creature/dev-toggle'){if(user.name!=='venku067')fail('Developer access required.',403);if(!Number.isInteger(b.fighter)||!D[b.fighter])fail('Choose an implemented creature.',400);const room=rooms.get(membership.get(user.name));if(room?.phase==='playing')fail('Finish your match before changing dev access.',409);const enabled=await db.toggleDevFighter(user.name,b.fighter),stats=await db.stats(user.name);if(room?.phase==='waiting'){const p=room.players.find(p=>p.name===user.name);if(p){p.a=actor(stats.fighter??0,0);broadcast(room)}}emit(user.name,{type:'profile',stats});json({enabled,stats});return}
  if(path==='/api/creature/start'||path==='/api/cpu/start'){if(limited('encounter-start:'+user.name,15))fail('Try again in a moment.',429);if(membership.has(user.name)&&rooms.get(membership.get(user.name))?.phase==='playing')fail('Finish your online match first.',409);const profile=await db.stats(user.name);if(!Number.isInteger(profile?.fighter)||!D[profile.fighter])fail('Choose a fighter first.',409);const id=randomUUID(),seed=randomBytes(4).readUInt32LE(0)&0x7fffffff;const cpu=path==='/api/cpu/start';if(!cpu&&b.creature!==undefined&&!['sach','sang','jersey'].includes(b.creature))fail('Choose an available Creature Map encounter.',400);const opponent=cpu?b.opponent:(b.creature==='jersey'?6:b.creature==='sang'?5:4),difficulty=cpu?b.difficulty:opponent===6?5:4;if(!Number.isInteger(opponent)||!D[opponent]||!Number.isInteger(difficulty)||difficulty<1||difficulty>(cpu?3:5))fail('Choose a valid CPU fighter and difficulty.',400);if(cpu&&opponent>=4&&!profile[opponent===6?'jersey_unlocked':opponent===5?'sang_unlocked':'sach_unlocked']&&!(user.name==='venku067'&&(profile.dev_mask&(1<<opponent))))fail('Unlock '+D[opponent].name+' before choosing it as a CPU opponent.',403);if(!cpu&&opponent===6&&user.name!=='venku067'&&(!profile.sach_defeated||!profile.sang_defeated))fail('Beat Bach Bex and Frang Frex to open the Jersey Devil boss fight.',403);await db.createEncounter(id,user.name,profile.fighter,seed,{kind:cpu?'cpu':'creature',opponent,difficulty});json({id,seed,rules:13,fighter:profile.fighter,opponent,difficulty,rewardEligible:cpu||!profile[opponent===6?'jersey_defeated':opponent===5?'sang_defeated':'sach_defeated']});return}
@@ -180,7 +189,7 @@ const server=http.createServer(async(req,res)=>{try{
   if(path==='/api/dev/championships'){const title=String(b.title||'').trim(),hours=Number(b.hours);if(title.length<3||title.length>70||!Number.isFinite(hours)||hours<1||hours>168)fail('Enter a title (3–70 characters) and a duration of 1–168 hours.');const id=randomUUID(),config=b.type===undefined?null:championshipConfig(b);await db.createChampionship(id,title,Date.now()+hours*3600000,user.name,config);if(config){const c=(await db.championships()).find(c=>c.id===id);ensureFfaRoom(c);if(b.sendChat===true)publishLobbyMessage(await db.stats(user.name),{championshipId:id,championshipTitle:title})}for(const name of streams.keys())emit(name,{type:'championships_changed'});json({ok:true,id});return}
   if(path==='/api/dev/end'){if(typeof b.id!=='string'||b.id.length>60)fail('Invalid championship');await db.endChampionship(b.id);for(const r of rooms.values())if(r.mode==='ffa'&&r.championshipId===b.id)closeFfaRoom(r,'The championship ended.');json({ok:true});return}
  }
- if(path==='/api/logout'){await leave(user.name);if(token){await db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token));sessionCache.delete(hash(token))}res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(let stream of [...streams.get(user.name)||[],...watchStreams.get(user.name)||[]])stream.end();json({ok:true});return}
+ if(path==='/api/logout'){await leave(user.name);cardRooms.leave(user.name);if(token){await db.prepare('DELETE FROM sessions WHERE token=?').run(hash(token));sessionCache.delete(hash(token))}res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');for(let stream of [...streams.get(user.name)||[],...watchStreams.get(user.name)||[]])stream.end();json({ok:true});return}
  if(path==='/api/leave'){await leave(user.name);json({ok:true});return}
  if(path==='/api/room/championship'){const r=rooms.get(membership.get(user.name));if(!r)fail('Join a room first',404);if(r.host!==user.name)fail('Only the host can do that',403);if(r.phase==='playing')fail('Wait until the match finishes.',409);if(r.mode==='ffa')fail('FFA championships keep their own arena settings.',409);const c=b.id?(await db.championships()).find(c=>c.id===b.id):null;if(b.id&&!c)fail('Choose an active championship');if(c?.config?.mode==='ffa')fail('Join the FFA championship directly.',409);if(rooms.get(r.code)!==r||r.phase==='playing')fail('Room changed. Try again.',409);r.championshipId=c?.id||null;r.championshipTitle=c?.title||null;broadcast(r);json({room:snapshot(r)});return}
  if(path==='/api/room/start'){
