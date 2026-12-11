@@ -44,27 +44,27 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 #cardGameView{width:min(100%,1060px)}
 .card-game-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:14px 0}
 .card-game-header h1{margin:0}
-.starter-card{--card-accent:#f2cd7d;display:flex;flex-direction:column;gap:13px;min-width:0;padding:18px;border:1px solid color-mix(in srgb,var(--card-accent) 54%,#151618);border-radius:19px;background:radial-gradient(ellipse at top,color-mix(in srgb,var(--card-accent) 15%,#151618),#111619 60%);box-shadow:0 6px 22px #0005,0 0 19px color-mix(in srgb,var(--card-accent) 13%,transparent),inset 0 0 0 4px #080c1045;color:#f5f1e9}
-.starter-card[data-theme="reddy"]{--card-accent:#ff9d87}
-.starter-card[data-theme="yaan"]{--card-accent:#a9d5fb}
-.starter-card[data-theme="milan"]{--card-accent:#addcc9}
+.starter-card{--card-accent:#c3c3c3;display:flex;flex-direction:column;gap:13px;min-width:0;padding:18px;border:1px solid color-mix(in srgb,var(--card-accent) 54%,#202020);border-radius:19px;background:radial-gradient(ellipse at top,color-mix(in srgb,var(--card-accent) 15%,#292929),#191919 60%);box-shadow:0 6px 22px #0005,0 0 19px color-mix(in srgb,var(--card-accent) 13%,transparent),inset 0 0 0 4px #10101055;color:#f3f3f3}
 .starter-card:has([aria-pressed="true"]){border-color:var(--card-accent);box-shadow:0 0 25px color-mix(in srgb,var(--card-accent) 34%,transparent)}
 .starter-card h2{font-family:Georgia,serif;font-size:clamp(1.65rem,3.2vw,2.55rem);line-height:1.05;margin:0;overflow-wrap:anywhere}
 .starter-card-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 0;color:var(--card-accent);font-size:.83rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
 .starter-card-stars span{font-size:1rem;text-shadow:0 0 9px var(--card-accent)}
-.starter-card canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;border:1px solid color-mix(in srgb,var(--card-accent) 62%,#20242a);border-radius:11px;background:radial-gradient(ellipse at center,#59605c,#252a2e 75%)}
+.starter-card img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border:1px solid #656565;border-radius:11px;background:#303030}
 .starter-card-stats{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;margin:0}
 .starter-card-stats div{padding:8px 10px;border-radius:8px;background:#ffffff09;min-width:0}
 .starter-card-stats dt,.starter-card h3{margin:0 0 3px;color:var(--card-accent);font-size:.76rem;font-weight:750;text-transform:uppercase;letter-spacing:.08em}
 .starter-card-stats dd{margin:0;font-weight:700;font-size:.92rem;overflow-wrap:anywhere}
-.starter-card p{margin:0;color:#e4e6e1;font-size:.9rem;line-height:1.38}
+.starter-card p{margin:0;color:#e2e2e2;font-size:.9rem;line-height:1.38}
 .starter-card ul{list-style:none;padding:0;margin:0}
 .starter-card li{padding:7px 0;border-bottom:1px solid #ffffff1a}
 .starter-card li:last-child{border-bottom:0;padding-bottom:0}
 .starter-move-header{display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap;font-size:.9rem}
-.starter-move-reload{color:#c5cbc5;font-size:.78rem}
-.starter-card .deck-card{margin-top:auto;padding:9px 11px;border-color:#ffffff35;color:#f5f1e9}
-.starter-card .deck-card[data-in-deck="true"]{border-color:color-mix(in srgb,var(--card-accent) 65%,#14231c)}
+.starter-move-reload{color:#c8c8c8;font-size:.78rem}
+.starter-card .deck-card{margin-top:auto;padding:9px 11px;border-color:#666;background:#303030;color:#eee}
+.starter-card .deck-card[data-in-deck="true"]{border-color:#aaa}
+.starter-card .deck-card:hover{background:#3d3d3d;border-color:#c3c3c3}
+.starter-card .deck-card[aria-pressed="true"]{border-color:#d1d1d1;box-shadow:inset 0 0 0 1px #d1d1d1}
+.starter-card button:focus-visible{outline-color:#ddd}
 @media(max-width:590px){#cardGameView .deck-cards{grid-template-columns:1fr;gap:17px}.starter-card{padding:14px}}
 @media(prefers-reduced-motion:reduce){.starter-card button{transition:none}.starter-card button:hover{transform:none}}
 .deck-card{display:grid;min-width:0;gap:2px;padding:8px 8px 12px;text-align:left;border:1px solid #65746b;border-radius:13px;background:#12241d;color:#eff2e8;cursor:pointer}
@@ -419,10 +419,10 @@ $('acknowledgeAccountNotice').onclick=async()=>{if(!pendingAccountNoticeId)retur
 function showProfile(s){$('eloAchievementBadge').hidden=!s?.achievement_1200;playerProfile=s;chosenFighter=Number.isInteger(s?.fighter)?s.fighter:null;renderChosenFighter();if(roomWindowMode==='cpu')renderCpuRoom();$('profileStats').replaceChildren();if(!s)return;for(let label of [`Coins: ${s.coins||0}`,`Rating: ${s.rating}`]){let chip=document.createElement('span');chip.className='stat-chip';chip.textContent=label;$('profileStats').append(chip)}}
 function showLogin(text=''){closeWatch();resetPasswordVisibility('password');for(let id of ['accountNoticeDialog','roomWindow','leaveBattleDialog','passwordDialog','championshipWindow'])if($(id).open)$(id).close();playing=false;clearKeys();$('menu').classList.remove('ready');$('menu').style.display='none';$('hud').style.display='none';$('hint').style.display='none';$('exit').style.display='none';$('authNotice').textContent=text;if(!$('onlineDialog').open)$('onlineDialog').showModal()}
 const cardStarterCards = [
-  {id:'rahul', name:'Rahul Rex', model:1, biome:'Meckgraw Plains', rarity:'Common', stars:1},
-  {id:'reddy', name:'Reddy Rex', model:0, biome:'Meckgraw Plains', rarity:'Common', stars:1},
-  {id:'yaan', name:'Yaan Yex', model:3, biome:'Grapstine Glaciers', rarity:'Common', stars:1},
-  {id:'milan', name:'Milan Mex', model:2, biome:'Grapstine Glaciers', rarity:'Common', stars:1}
+  {id:'rahul', name:'Rahul Rex', biome:'Meckgraw Plains', rarity:'Common', stars:1},
+  {id:'reddy', name:'Reddy Rex', biome:'Meckgraw Plains', rarity:'Common', stars:1},
+  {id:'yaan', name:'Yaan Yex', biome:'Grapstine Glaciers', rarity:'Common', stars:1},
+  {id:'milan', name:'Milan Mex', biome:'Grapstine Glaciers', rarity:'Common', stars:1}
 ];
 const defaultDeck = cardStarterCards.slice(0, 3).map(card => card.id);
 const deckStorageKey = () => 'prehistoric-fights:card-deck:' + account;
@@ -619,7 +619,6 @@ function createStarterCard(card) {
   const data = cardBattleRoster[card.id];
   const article = document.createElement('article');
   article.className = 'starter-card';
-  article.dataset.theme = card.id;
   article.innerHTML = `
     <header>
       <h2></h2>
@@ -628,7 +627,7 @@ function createStarterCard(card) {
         <span data-rarity></span>
       </div>
     </header>
-    <canvas aria-hidden="true"></canvas>
+    <img alt="" width="645" height="430" loading="lazy" decoding="async">
     <dl class="starter-card-stats">
       <div><dt>HP</dt><dd data-hp></dd></div>
       <div><dt>Attack</dt><dd data-attack></dd></div>
@@ -641,6 +640,11 @@ function createStarterCard(card) {
   setText('h2', card.name);
   setText('.starter-card-stars b', card.stars + (card.stars === 1 ? ' star' : ' stars'));
   setText('[data-rarity]', card.rarity);
+  const portrait = article.querySelector('img');
+  const portraitPath = '/card-portraits/' + card.id;
+  portrait.src = portraitPath + '.jpg';
+  portrait.srcset = portraitPath + '.jpg 645w, ' + portraitPath + '-hd.jpg 1280w';
+  portrait.sizes = '(max-width:590px) 90vw, (max-width:1060px) 43vw, 460px';
   setText('[data-hp]', data.hp.toLocaleString('en-US'));
   setText('[data-attack]', data.attack);
   setText('[data-biome]', card.biome);
@@ -777,13 +781,6 @@ function showGameMode(mode, focusId) {
     }
     $('deckCards').replaceChildren(...cardStarterCards.map(createStarterCard));
     renderCardDeck();
-    requestAnimationFrame(() => {
-      if (gameMode !== 'cards' || $('cardDeckBuilder').hidden) return;
-      const portraits = $('deckCards').querySelectorAll('canvas');
-      cardStarterCards.forEach((card, index) => {
-        drawModelPreview(portraits[index], card.model, 0, true);
-      });
-    });
   }
   if (focusId) $(focusId).focus();
 }
