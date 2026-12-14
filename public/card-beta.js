@@ -1,114 +1,111 @@
 import {
   activeBattleCard, battleCardName, cardBattleRoster, cardMoveWait, cardStarterCards,
-  createCardBattle, isCardDeck, playCardMove, rosterCard
+  createCardBattle, isCardDeck, playCardMove, rosterCard, switchPlayerCard
 } from './card-rules.js';
 
 export function initCardBeta({element:$, getAccount, isOpen, request, showHome}) {
-  const defaultDeck = cardStarterCards.slice(0, 3).map(card => card.id);
+  const emptyDeck = () => [null,null,null];
+  const cardInfo = id => cardStarterCards.find(card => card.id === id);
   const deckStorageKey = () => 'prehistoric-fights:card-deck:' + getAccount();
-  let cardDeck = [...defaultDeck];
-  let pendingReserve = null;
+  const difficultyNames = {buns:'Buns',aight:'Aight',goat:'Goat'};
+  let cardDeck = emptyDeck();
   let deckOwner = null;
+  let cardBattle = null;
+  let cpuDifficulty = 'aight';
+  let choosingOpener = false;
+  const cpuRevealed = new Set();
+
+  function makeElement(tag,text) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function cardPortrait(id,sizes) {
+    const image = makeElement('img');
+    const path = '/card-portraits/' + id;
+    image.src = path + '.jpg';
+    image.srcset = path + '.jpg 645w, ' + path + '-hd.jpg 1280w';
+    image.sizes = sizes;
+    image.alt = '';
+    image.decoding = 'async';
+    return image;
+  }
 
   function loadCardDeck() {
     try {
       const saved = JSON.parse(localStorage.getItem(deckStorageKey()));
-      if (isCardDeck(saved)) return saved;
+      if (Array.isArray(saved) && saved.length === 3) {
+        const cards = saved.filter(id => id !== null);
+        if (cards.every(id => cardInfo(id)) && new Set(cards).size === cards.length) return saved;
+      }
     } catch {
-      // Deck building still works when browser storage is unavailable.
+      // The deck can still be built without browser storage.
     }
-    return [...defaultDeck];
+    return emptyDeck();
   }
 
   function renderCardDeck(message) {
-    $('deckCount').textContent = 'Your deck · ' + cardDeck.length + ' / ' + defaultDeck.length;
-    $('deckInstructions').textContent = message || 'Select the reserve card to swap it in. Your first deck slot fights first.';
+    $('deckCount').textContent = 'Your deck · ' + cardDeck.filter(Boolean).length + ' / 3';
+    $('deckInstructions').textContent = message || 'Add three cards. Tap a filled slot to remove its card.';
+    $('cardDeckSlots').replaceChildren(...cardDeck.map((id,index) => {
+      const button = makeElement('button',id ? cardInfo(id).name : 'Empty slot ' + (index + 1));
+      button.type = 'button';
+      button.className = 'card-slot';
+      button.disabled = !id;
+      if (id) {
+        button.append(makeElement('small','Remove'));
+        button.setAttribute('aria-label','Remove ' + cardInfo(id).name + ' from slot ' + (index + 1));
+        button.onclick = () => {
+          if (!isOpen()) return;
+          cardDeck[index] = null;
+          saveDeck();
+          $('deckCards').querySelector('[data-card="' + id + '"]').focus();
+        };
+      }
+      return button;
+    }));
     for (const button of $('deckCards').querySelectorAll('[data-card]')) {
       const id = button.dataset.card;
       const inDeck = cardDeck.includes(id);
-      const label = inDeck ? 'Deck slot ' + (cardDeck.indexOf(id) + 1) : 'Reserve';
-      button.dataset.inDeck = String(inDeck);
-      button.lastElementChild.textContent = label;
-      const name = cardStarterCards.find(card => card.id === id).name;
-      button.setAttribute('aria-label', name + ', ' + label);
-      button.setAttribute('aria-pressed', String(pendingReserve === id));
+      button.disabled = inDeck;
+      button.lastElementChild.textContent = inDeck ? 'In deck' : '+ Add';
+      button.setAttribute('aria-label',cardInfo(id).name + (inDeck ? ', in deck' : ', add to deck'));
     }
   }
 
-  function chooseDeckCard(card) {
-    if (!isOpen()) return;
-    if (!cardDeck.includes(card.id)) {
-      pendingReserve = pendingReserve === card.id ? null : card.id;
-      renderCardDeck(pendingReserve ? 'Select the card you want to replace with ' + card.name + '.' : '');
-      return;
-    }
-    if (!pendingReserve) {
-      renderCardDeck();
-      return;
-    }
-    const incoming = cardStarterCards.find(candidate => candidate.id === pendingReserve);
-    cardDeck = cardDeck.map(id => id === card.id ? incoming.id : id);
-    pendingReserve = null;
-    let message = incoming.name + ' replaced ' + card.name + ' in your deck.';
+  function saveDeck() {
+    let message;
     try {
-      localStorage.setItem(deckStorageKey(), JSON.stringify(cardDeck));
+      localStorage.setItem(deckStorageKey(),JSON.stringify(cardDeck));
     } catch {
-      message += ' Your browser could not save this deck.';
+      message = 'This browser could not save your deck.';
     }
     renderCardDeck(message);
   }
 
-  let cardBattle = null;
-  const cardReloadText = reload => reload ? reload + '-turn reload' : 'No reload';
-
   function createStarterCard(card) {
     const data = cardBattleRoster[card.id];
-    const article = document.createElement('article');
-    article.className = 'starter-card';
-    article.innerHTML = `
-      <header>
-        <h2></h2>
-        <div class="starter-card-meta">
-          <span class="starter-card-stars"><span aria-hidden="true">★</span> <b></b></span>
-          <span data-rarity></span>
-        </div>
-      </header>
-      <img alt="" width="645" height="430" loading="lazy" decoding="async">
-      <dl class="starter-card-stats">
-        <div><dt>HP</dt><dd data-hp></dd></div>
-        <div><dt>Attack</dt><dd data-attack></dd></div>
-        <div><dt>Biome</dt><dd data-biome></dd></div>
-      </dl>
-      <div><h3>Passive</h3><p><strong></strong> <span></span></p></div>
-      <div><h3>Moves</h3><ul></ul></div>
-      <button type="button" class="deck-card"><span></span></button>`;
-    const setText = (selector, value) => { article.querySelector(selector).textContent = value; };
-    setText('h2', card.name);
-    setText('.starter-card-stars b', card.stars + (card.stars === 1 ? ' star' : ' stars'));
-    setText('[data-rarity]', card.rarity);
-    const portrait = article.querySelector('img');
-    const portraitPath = '/card-portraits/' + card.id;
-    portrait.src = portraitPath + '.jpg';
-    portrait.srcset = portraitPath + '.jpg 645w, ' + portraitPath + '-hd.jpg 1280w';
-    portrait.sizes = '(max-width:590px) 90vw, (max-width:1060px) 43vw, 460px';
-    setText('[data-hp]', data.hp.toLocaleString('en-US'));
-    setText('[data-attack]', data.attack);
-    setText('[data-biome]', card.biome);
-    setText('p strong', data.passive + '.');
-    setText('p span', data.passiveText);
-    const moveList = article.querySelector('ul');
-    for (const move of data.moves) {
-      const item = document.createElement('li');
-      item.innerHTML = '<div class="starter-move-header"><strong></strong><span class="starter-move-reload"></span></div><p></p>';
-      item.querySelector('strong').textContent = move.name;
-      item.querySelector('span').textContent = cardReloadText(move.reload);
-      item.querySelector('p').textContent = move.text;
-      moveList.append(item);
-    }
-    const button = article.querySelector('button');
+    const button = makeElement('button');
+    const label = makeElement('span');
+    button.type = 'button';
+    button.className = 'starter-card';
     button.dataset.card = card.id;
-    button.onclick = () => chooseDeckCard(card);
-    return article;
+    label.className = 'card-add-label';
+    button.append(cardPortrait(card.id,'175px'),makeElement('strong',card.name),
+      makeElement('small',card.stars + ' ★ · ' + data.hp + ' HP · ' + data.attack + ' ATK'),label);
+    button.onclick = () => {
+      if (!isOpen() || cardDeck.includes(card.id)) return;
+      const slot = cardDeck.indexOf(null);
+      if (slot < 0) {
+        renderCardDeck('Your deck is full. Remove a card from a slot first.');
+        return;
+      }
+      cardDeck[slot] = card.id;
+      saveDeck();
+      $('cardDeckSlots').children[slot].focus();
+    };
+    return button;
   }
 
   let room = null;
@@ -160,6 +157,10 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
 
   async function roomAction(action, data={}) {
     if (!isOpen() || roomActionPending) return;
+    if ((action === 'create' || action === 'join') && !isCardDeck(cardDeck)) {
+      $('cardRoomNotice').textContent = 'Fill all three deck slots before entering a room.';
+      return;
+    }
     // Invalidate a pending refresh so it cannot overwrite a newer action.
     const owner = getAccount(), ticket = ++roomRequest;
     roomBusy = true;
@@ -200,127 +201,192 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
   };
   setInterval(syncCardRoom,1250);
 
+  function battleFace(card) {
+    if (!card) return makeElement('span','No active card');
+    const face = makeElement('div');
+    face.className = 'battle-card-face';
+    const hp = rosterCard(card).hp;
+    const meter = makeElement('progress');
+    meter.max = hp;
+    meter.value = card.hp;
+    meter.setAttribute('aria-label','Health');
+    face.append(cardPortrait(card.id,'180px'),makeElement('strong',battleCardName(card)),
+      makeElement('small',Math.ceil(card.hp) + ' / ' + hp + ' HP'),meter);
+    return face;
+  }
+
+  function renderHand(side) {
+    const team = cardBattle[side];
+    const player = side === 'player';
+    $(side + 'CardBattleTeam').replaceChildren(...team.cards.map((card,index) => {
+      const item = makeElement('li');
+      const revealed = onlineBattle ? (index <= team.active || card.hp === 0) : cpuRevealed.has(index);
+      if (!player && !revealed) {
+        const back = makeElement('span','?');
+        back.className = 'card-back';
+        back.setAttribute('aria-label','Unrevealed card');
+        item.append(back);
+      } else if (!player) {
+        item.append(battleFace(card));
+      } else {
+        const button = makeElement('button');
+        button.type = 'button';
+        button.append(cardPortrait(card.id,'95px'),makeElement('strong',battleCardName(card)),
+          makeElement('small',card.hp > 0 ? Math.ceil(card.hp) + ' HP' : 'KO'));
+        button.setAttribute('aria-pressed',String(index === team.active));
+        button.setAttribute('aria-label',battleCardName(card) + (index === team.active ? ', active' : ', switch in'));
+        button.disabled = onlineBattle || !!cardBattle.winner || cardBattle.side !== 'player' ||
+          index === team.active || card.hp <= 0;
+        button.onclick = () => {
+          if (!isOpen() || onlineBattle || !switchPlayerCard(cardBattle,index,choosingOpener)) return;
+          if (!choosingOpener) runCpuCardTurns();
+          renderCardBattle();
+          $('cardBattleStatus').focus();
+        };
+        item.append(button);
+      }
+      return item;
+    }));
+  }
+
   function renderCardBattle() {
-    for (const side of ['player','cpu']) {
-      const team = cardBattle[side];
-      const teamName = side === 'player' ? 'Your team' : (onlineBattle ? 'Opponent team' : 'CPU team');
-      $('opponentCardTeamTitle').textContent = onlineBattle ? room.players.find(name => name !== getAccount()) : 'CPU team';
-      const bench = team.cards.map((card, index) => {
-        const row = document.createElement('li');
-        const name = document.createElement('strong');
-        const status = document.createElement('span');
-        const meter = document.createElement('progress');
-        name.textContent = battleCardName(card);
-        status.textContent = card.hp ? Math.ceil(card.hp) + '/' + rosterCard(card).hp + ' HP' : 'Knocked out';
-        if (index === team.active) {
-          row.className = 'card-battle-active';
-          status.textContent += ' · Active';
-        }
-        meter.max = rosterCard(card).hp;
-        meter.value = card.hp;
-        meter.setAttribute('aria-label', name.textContent + ' health');
-        row.append(name,status,meter);
-        return row;
-      });
-      $(side + 'CardBattleTeam').replaceChildren(...bench);
-      $(side + 'CardBattleTeam').setAttribute('aria-label', teamName);
-    }
+    const selected = activeBattleCard(cardBattle.player);
+    const opponent = activeBattleCard(cardBattle.cpu);
     const winner = cardBattle.winner;
-    $('cardBattleStatus').textContent = winner ? (winner === 'player' ? 'You won the match!' : 'Your opponent won the match.') : (cardBattle.side === 'player' ? 'Your turn' : 'Opponent’s turn');
+    const ourTurn = !winner && cardBattle.side === 'player';
+    renderHand('cpu');
+    renderHand('player');
+    $('activePlayerBattleCard').replaceChildren(battleFace(selected));
+    $('activeCpuBattleCard').replaceChildren(battleFace(opponent));
+    $('opponentCardTeamTitle').textContent = onlineBattle
+      ? room.players.find(name => name !== getAccount()) : 'CPU · ' + difficultyNames[cpuDifficulty];
+    const image = opponent ? '/card-portraits/' + opponent.id + '-hd.jpg' : '';
+    $('cardArenaBackdrop').style.backgroundImage = image ? 'linear-gradient(#15151530,#151515aa), url("' + image + '")' : '';
+    $('cardBattleStatus').textContent = winner ? (winner === 'player' ? 'Victory' : 'Defeat')
+      : (ourTurn ? (choosingOpener && !onlineBattle ? 'Choose your opener or use a move' : 'Your turn') : 'Opponent’s turn');
+    $('rematchCardCpu').hidden = onlineBattle || !winner;
     const choices = $('cardBattleMoves');
     choices.replaceChildren();
-    if (!winner && cardBattle.side === 'player') {
-      const card = activeBattleCard(cardBattle.player);
-      rosterCard(card).moves.forEach((move, index) => {
-        const button = document.createElement('button');
-        const name = document.createElement('strong');
-        const detail = document.createElement('span');
-        const wait = cardMoveWait(cardBattle.player, index);
-        button.type = 'button';
-        button.className = 'deck-card';
-        button.disabled = wait > 0;
-        name.textContent = move.name;
-        detail.textContent = wait ? 'Ready in ' + wait + (wait === 1 ? ' turn' : ' turns') : move.text;
-        button.append(name,detail);
-        button.onclick = () => {
-          if (!isOpen() || cardBattle.side !== 'player') return;
-          if (onlineBattle) {
-            roomAction('move',{move:index});
-            return;
-          }
-          if (!playCardMove(cardBattle,index)) return;
-          runCpuCardTurns();
-          renderCardBattle();
-          (choices.querySelector('button:not(:disabled)') || $('startCardBattle')).focus();
-        };
-        choices.append(button);
-      });
-    }
-    const history = cardBattle.log.slice(-8).reverse().map(line => {
-      const item = document.createElement('li');
-      item.textContent = line;
-      return item;
+    if (selected) rosterCard(selected).moves.forEach((move,index) => {
+      const button = makeElement('button');
+      const wait = cardMoveWait(cardBattle.player,index);
+      button.type = 'button';
+      button.disabled = !ourTurn || wait > 0;
+      button.append(makeElement('strong',move.name),
+        makeElement('small',wait ? 'Ready in ' + wait + (wait === 1 ? ' turn' : ' turns') : move.text));
+      button.onclick = () => {
+        if (!isOpen() || cardBattle.winner || cardBattle.side !== 'player') return;
+        if (onlineBattle) {
+          roomAction('move',{move:index});
+          return;
+        }
+        if (!playCardMove(cardBattle,index)) return;
+        choosingOpener = false;
+        runCpuCardTurns();
+        renderCardBattle();
+        (choices.querySelector('button:not(:disabled)') || $('cardBattleStatus')).focus();
+      };
+      choices.append(button);
     });
-    $('cardBattleLog').replaceChildren(...history);
-    $('startCardBattle').hidden = onlineBattle || !winner;
+    $('cardBattleLog').replaceChildren(...cardBattle.log.slice(-8).reverse().map(line => makeElement('li',line)));
+  }
+
+  function chooseCpuMove(battle) {
+    const team = battle.cpu;
+    const card = activeBattleCard(team);
+    const opponent = activeBattleCard(battle.player);
+    const moves = rosterCard(card).moves.map((move,index) => ({move,index}))
+      .filter(({index}) => !cardMoveWait(team,index));
+    if (cpuDifficulty === 'buns' && Math.random() < .72) return 0;
+    if (cpuDifficulty !== 'goat') {
+      const attacks = moves.filter(({move}) => !move.shield);
+      const pool = Math.random() < .86 ? attacks : moves;
+      return pool[Math.floor(Math.random() * pool.length)].index;
+    }
+    const attack = Math.max(0,rosterCard(card).attack - (rosterCard(opponent).intimidates || 0));
+    function score(move) {
+      const damage = move.healthFraction ? opponent.hp * move.healthFraction : attack * (move.multiplier || 0);
+      const shield = move.pierces ? 0 : opponent.shield;
+      return damage * (1 - shield) + (rosterCard(opponent).blocksStun ? 0 : 42 * (move.stun || 0))
+        + (rosterCard(opponent).blocksDot ? 0 : 13 * (move.dot || 0)) + (move.boost ? 30 : 0);
+    }
+    return moves.reduce((best,entry) => score(entry.move) > score(best.move) ? entry : best).index;
   }
 
   function runCpuCardTurns() {
     while (!cardBattle.winner) {
-      if (cardBattle.side === 'player' && !activeBattleCard(cardBattle.player).stun) return;
       if (cardBattle.side === 'player') {
-        playCardMove(cardBattle, null);
-        continue;
+        if (!activeBattleCard(cardBattle.player).stun) return;
+        playCardMove(cardBattle,null);
+      } else {
+        const card = activeBattleCard(cardBattle.cpu);
+        if (!card.stun) cpuRevealed.add(cardBattle.cpu.active);
+        playCardMove(cardBattle,card.stun ? null : chooseCpuMove(cardBattle));
       }
-      const team = cardBattle.cpu;
-      const available = rosterCard(activeBattleCard(team)).moves
-        .map((move,index) => ({move,index}))
-        .filter(({index}) => !cardMoveWait(team,index));
-      const attacks = available.filter(({move}) => !move.shield);
-      const choices = Math.random() < 0.8 ? attacks : available;
-      const choice = choices[Math.floor(Math.random() * choices.length)];
-      playCardMove(cardBattle,choice.index);
     }
   }
 
   function showCardBattle(active) {
+    $('cardGameHeader').hidden = active;
     $('cardDeckBuilder').hidden = active;
+    $('cardCpuSetup').hidden = true;
     $('cardBattle').hidden = !active;
-    $('startCardBattle').hidden = false;
-    $('startCardBattle').textContent = active ? 'Rematch' : 'Play CPU match';
+    $('startCardBattle').hidden = active;
+  }
+
+  function goHome() {
+    onlineBattle = false;
+    cardBattle = null;
+    showCardBattle(false);
+    renderCardDeck();
   }
 
   function startCpu() {
     if (!isOpen()) return;
-    onlineBattle = false;
-    const pool = cardStarterCards.map(card => card.id);
-    const cpuDeck = cardDeck.map(() => pool.splice(Math.floor(Math.random() * pool.length),1)[0]);
-    cardBattle = createCardBattle(cardDeck,cpuDeck);
-    showCardBattle(true);
-    renderCardBattle();
-    $('cardBattleStatus').focus();
-  }
-
-  $('startCardBattle').onclick = startCpu;
-
-  $('backToCardDeck').onclick = () => {
+    if (!isCardDeck(cardDeck)) {
+      goHome();
+      renderCardDeck('Add three cards before starting a CPU battle.');
+      $('deckCount').scrollIntoView({block:'nearest'});
+      return;
+    }
     onlineBattle = false;
     cardBattle = null;
-    showCardBattle(false);
+    $('cardGameHeader').hidden = false;
+    $('cardBattle').hidden = true;
+    $('cardDeckBuilder').hidden = true;
+    $('cardCpuSetup').hidden = false;
+    $('startCardBattle').hidden = true;
+    $('cardCpuSetupTitle').focus();
+  }
+
+  for (const button of $('cardCpuSetup').querySelectorAll('[data-card-difficulty]')) {
+    button.onclick = () => {
+      if (!isOpen() || !isCardDeck(cardDeck)) return;
+      cpuDifficulty = button.dataset.cardDifficulty;
+      const pool = cardStarterCards.map(card => card.id);
+      const cpuDeck = cardDeck.map(() => pool.splice(Math.floor(Math.random() * pool.length),1)[0]);
+      cardBattle = createCardBattle(cardDeck,cpuDeck);
+      choosingOpener = true;
+      cpuRevealed.clear();
+      showCardBattle(true);
+      renderCardBattle();
+      $('cardBattleStatus').focus();
+    };
+  }
+  $('startCardBattle').onclick = startCpu;
+  $('rematchCardCpu').onclick = startCpu;
+  $('backToCardDeck').onclick = $('backToCardSetupDeck').onclick = () => {
+    goHome();
     $('startCardBattle').focus();
   };
 
   function open() {
-    onlineBattle = false;
-    pendingReserve = null;
-    cardBattle = null;
-    showCardBattle(false);
     if (deckOwner !== getAccount()) {
       deckOwner = getAccount();
       cardDeck = loadCardDeck();
     }
     $('deckCards').replaceChildren(...cardStarterCards.map(createStarterCard));
-    renderCardDeck();
+    goHome();
     syncCardRoom();
   }
 
@@ -331,14 +397,13 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
     onlineBattle = false;
     updateRoom(null);
     $('cardRoomNotice').textContent = '';
-    pendingReserve = null;
     cardBattle = null;
     deckOwner = null;
-    cardDeck = [...defaultDeck];
-    for (const id of ['deckCards','cardBattleMoves','playerCardBattleTeam','cpuCardBattleTeam','cardBattleLog']) {
+    cardDeck = emptyDeck();
+    for (const id of ['deckCards','cardDeckSlots','cardBattleMoves','playerCardBattleTeam','cpuCardBattleTeam','cardBattleLog','activeCpuBattleCard','activePlayerBattleCard']) {
       $(id).replaceChildren();
     }
   }
 
-  return {open, clear, startCpu};
+  return {open, clear, startCpu, goHome};
 }

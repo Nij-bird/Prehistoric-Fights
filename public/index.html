@@ -87,6 +87,49 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 #cardBattleMoves .deck-card:disabled{opacity:.55;cursor:default;transform:none}
 #cardBattleLog{line-height:1.5;padding-left:1.1rem}
 @media(max-width:580px){#cardBattleMoves{grid-template-columns:1fr}}
+
+#cardGameView .deck-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.card-deck-slots,.card-difficulties{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#deckInstructions{min-height:0;margin:10px 0 16px;font-size:.9rem}
+#cardGameHeader .primary{width:auto}
+.card-slot,.card-arena-hand button,.battle-card-face,#cardBattleMoves button{min-width:0;background:#252525;border:1px solid #626262;border-radius:9px;color:#f1f1f1}
+.card-slot{min-height:57px;display:grid;gap:3px;place-content:center;padding:6px;font-size:.82rem;text-align:center;overflow-wrap:anywhere}
+.card-slot:disabled{border-style:dashed;color:#aaa;cursor:default}
+#cardGameView .starter-card{display:grid;align-content:start;gap:5px;padding:7px;font-size:.82rem;text-align:left;overflow-wrap:anywhere}
+#cardGameView .starter-card:disabled{background:#2e2e2e;border-color:#888;cursor:default;opacity:1}
+#cardGameView .starter-card img,.battle-card-face img,.card-arena-hand img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:5px}
+.card-add-label{display:block;padding:4px;border-radius:5px;text-align:center;background:#3a3a3a}
+#cardCpuSetup h2{margin:12px 0}
+.card-difficulties button{padding:8px;background:#292929}
+.card-difficulties small,.card-slot small,.starter-card small,.battle-card-face small,#cardBattleMoves small{display:block;color:#d0d0d0;font-size:.75rem}
+#livePvpLobby:has(#cardGameView:not([hidden]) #cardBattle:not([hidden])){grid-template-columns:145px minmax(0,1fr)}
+#livePvpLobby:has(#cardGameView:not([hidden]) #cardBattle:not([hidden])) .right-rail{display:none}
+.card-battle-arena{padding:12px;border:1px solid #555;border-radius:13px;background:#202020}
+.card-arena-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.card-arena-bar h2{font-size:1.06rem;margin:0}
+.card-arena-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(95px,.8fr);gap:10px;align-items:end}
+.card-arena-grid h3{font-size:.8rem;color:#ddd;margin:0 0 5px}
+.card-arena-enemy-hand{grid-area:1/1;align-self:start}
+.card-arena-enemy{grid-area:1/3;align-self:start;text-align:right}
+.card-arena-backdrop{grid-area:1/2;align-self:stretch;min-height:135px;border-radius:9px;background:#343434 center/cover;box-shadow:inset 0 0 35px #0009}
+.card-arena-player-hand{grid-area:2/1}
+.card-arena-actions{grid-area:2/2}
+.card-arena-player{grid-area:2/3;text-align:right}
+.card-arena-hand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;margin:0;list-style:none}
+.card-arena-hand li{min-width:0}
+.card-arena-hand button,.card-back{display:grid;width:100%;min-height:45px;gap:3px;padding:4px;font-size:.72rem;text-align:center;overflow-wrap:anywhere}
+.card-arena-hand button[aria-pressed="true"]{border-color:#ddd}
+.card-arena-hand button:disabled{opacity:.7;cursor:default}
+.card-back{place-content:center;border:1px solid #666;border-radius:7px;background:repeating-linear-gradient(135deg,#252525,#252525 7px,#303030 8px,#303030 14px);font-size:1.45rem;color:#ddd;aspect-ratio:3/4}
+.battle-card-face{display:grid;gap:5px;padding:6px;font-size:.82rem;text-align:left;overflow-wrap:anywhere}
+.card-arena-hand .battle-card-face{font-size:.68rem;padding:4px}
+.battle-card-face progress{width:100%;height:.5rem;accent-color:#b7b7b7}
+#cardBattleMoves{display:grid;grid-template-columns:1fr;gap:5px}
+#cardBattleMoves button{padding:6px 8px;text-align:left;font-size:.83rem}
+#cardBattleMoves button:disabled{opacity:.55;cursor:default}
+.card-arena-history{font-size:.83rem;margin-top:12px;color:#d1d1d1}
+@media(max-width:880px){#cardGameView .deck-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:660px){.card-arena-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-arena-backdrop{grid-area:2/1/3/3;min-height:110px}.card-arena-enemy{grid-area:1/2}.card-arena-player-hand{grid-area:3/1}.card-arena-player{grid-area:3/2}.card-arena-actions{grid-area:4/1/5/3}#cardBattleMoves{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style><link rel="stylesheet" href="/creature-map.css"><script src="/creature-map.js" defer></script><link rel="stylesheet" href="/qol.css"><script src="/qol.js" defer></script></head><body><canvas id="scene"></canvas><canvas id="world"></canvas><section id="menu" aria-label="Game lobby"><header class="topbar"><a class="brand" href="#" aria-label="Prehistoric Fights home"><span class="brand-mark">PF</span><span>PREHISTORIC<span class="brand-sub">FIGHTS / ONLINE ARENA</span></span><span class="version-tag">V 2.0</span></a><div class="account-block"><span class="avatar" aria-hidden="true">V</span><div><small>YOUR ACCOUNT</small><strong id="signedIn">Connecting…</strong><span id="eloAchievementBadge" class="elo-achievement-badge" hidden title="Reached 1200 Elo · permanent achievement" aria-label="1200 Elo achievement">★ 1200+</span></div><button id="changePassword" class="quiet">Change password</button><button id="logout" class="quiet">Log out</button></div></header>
 <main id="modePicker" class="mode-page" aria-labelledby="modeHeading" hidden>
   <h1 id="modeHeading" tabindex="-1">Choose a game mode</h1>
@@ -103,26 +146,40 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 
 <div id="livePvpLobby" class="lobby-grid" hidden><nav class="sidebar" aria-label="Arena navigation"><button id="leaveLivePvp" type="button" class="nav-button">Game modes</button><small class="nav-caption">PLAY</small><button class="nav-button active" id="homeTab" aria-current="page"><span aria-hidden="true">⌂</span> Home</button><button class="nav-button" id="cpuTab"><span>◈</span><span class="cpu-nav-label">CPU battle<small>(Unranked)</small></span></button><button class="nav-button" id="cardRoomsTab" hidden><span aria-hidden="true">◇</span> Rooms</button><button class="nav-button" id="creatureMapTab"><span aria-hidden="true">⌘</span> Creature Map</button><button class="nav-button" id="championshipsTab"><span aria-hidden="true">♛</span> Championships</button><button class="nav-button" id="tuneTab"><span>◉</span> Tune in</button><button class="nav-button" id="feedbackTab"><span aria-hidden="true">✎</span> Send in an update idea</button><button class="nav-button" id="inboxTab" hidden><span aria-hidden="true">✉</span> Inbox</button><div class="sidebar-foot"><span class="mode-label">THE ARENA AWAITS</span><p>Pick your fighter.<br>Make your move.</p><small>WASD · SPACE · J · L</small></div></nav><main class="lobby-main">
 <section id="cardGameView" aria-labelledby="cardGameHeading" hidden>
-  <div class="card-game-header">
+  <div id="cardGameHeader" class="card-game-header">
     <h1 id="cardGameHeading" tabindex="-1">Card Game (Beta)</h1>
-    <button id="startCardBattle" type="button" class="primary">Play CPU match</button>
+    <button id="startCardBattle" type="button" class="primary">CPU Battle</button>
   </div>
   <div id="cardDeckBuilder">
     <div id="deckCount" class="deck-count"></div>
-    <p id="deckInstructions" role="status" aria-atomic="true"></p>
+    <div id="cardDeckSlots" class="card-deck-slots" aria-label="Your three deck slots"></div>
+    <p id="deckInstructions" role="status"></p>
     <div id="deckCards" class="deck-cards" role="group" aria-label="Starter cards" aria-describedby="deckInstructions"></div>
   </div>
-  <section id="cardBattle" aria-labelledby="cardBattleStatus" hidden>
-    <button id="backToCardDeck" type="button" class="quiet">Back to deck</button>
-    <h2 id="cardBattleStatus" tabindex="-1" aria-live="polite"></h2>
-    <div class="card-battle-teams">
-      <div><h3>Your team</h3><ul id="playerCardBattleTeam"></ul></div>
-      <div><h3 id="opponentCardTeamTitle">CPU team</h3><ul id="cpuCardBattleTeam"></ul></div>
+  <section id="cardCpuSetup" aria-labelledby="cardCpuSetupTitle" hidden>
+    <button id="backToCardSetupDeck" type="button" class="quiet">Back to deck</button>
+    <h2 id="cardCpuSetupTitle" tabindex="-1">CPU difficulty</h2>
+    <div class="card-difficulties">
+      <button type="button" data-card-difficulty="buns">Buns <small>Easy</small></button>
+      <button type="button" data-card-difficulty="aight">Aight <small>Normal</small></button>
+      <button type="button" data-card-difficulty="goat">Goat <small>Hard</small></button>
     </div>
-    <h3>Moves</h3>
-    <div id="cardBattleMoves"></div>
-    <h3>Recent moves</h3>
-    <ol id="cardBattleLog" aria-live="polite"></ol>
+  </section>
+  <section id="cardBattle" class="card-battle-arena" aria-labelledby="cardBattleStatus" hidden>
+    <div class="card-arena-bar">
+      <button id="backToCardDeck" type="button" class="quiet">Back to deck</button>
+      <h2 id="cardBattleStatus" tabindex="-1" role="status"></h2>
+      <button id="rematchCardCpu" type="button" class="quiet" hidden>Play again</button>
+    </div>
+    <div class="card-arena-grid">
+      <div class="card-arena-enemy-hand"><h3>Opponent deck</h3><ol id="cpuCardBattleTeam" class="card-arena-hand"></ol></div>
+      <div class="card-arena-enemy"><h3 id="opponentCardTeamTitle"></h3><div id="activeCpuBattleCard"></div></div>
+      <div id="cardArenaBackdrop" class="card-arena-backdrop" aria-hidden="true"></div>
+      <div class="card-arena-player-hand"><h3>Your deck</h3><ol id="playerCardBattleTeam" class="card-arena-hand"></ol></div>
+      <div class="card-arena-actions"><h3>Abilities</h3><div id="cardBattleMoves"></div></div>
+      <div class="card-arena-player"><h3>Your active card</h3><div id="activePlayerBattleCard"></div></div>
+    </div>
+    <details class="card-arena-history"><summary>Battle log</summary><ol id="cardBattleLog"></ol></details>
   </section>
 </section>
 <section id="cpuView"><div class="eyebrow">TRAIN. FIGHT. CONQUER.</div><div class="hero-row"><div><h1 id="journeyHeading">Choose your fighter<span>.</span></h1><p id="journeyMessage">Pick a fighter. You can change your selection before a match.</p></div></div><div id="profileStats" class="profile-summary"></div><div class="section-heading" id="fighterPickerHeading"><h2>Your journey starts here</h2><span>Choose one of four fighters</span></div><nav id="collectionPager" class="collection-pager" aria-label="Creature collection pages"><button type="button" data-collection-page="0" aria-current="page">Plains &amp; Glaciers</button><button type="button" data-collection-page="1">Marshlands &amp; Desert</button><button type="button" data-collection-page="2">Volcano</button><button type="button" data-collection-page="3">Bosses</button></nav><div id="cards"></div><section id="chosenFighterPanel" hidden aria-label="Your chosen fighter"><div class="fighter-stage"><span class="stage-word" aria-hidden="true">YOUR FIGHTER</span><canvas id="fighterPreview" aria-label="3D preview of your fighter"></canvas><span class="journey-badge">READY FOR THE ARENA</span></div><button id="changeFighter" class="quiet fighter-back">← Choose a New Fighter</button><div class="chosen-details"><div><small id="chosenClass"></small><h2 id="chosenName"></h2></div><div class="cpu-fight-action"><button class="primary" id="fightCpu">CPU battle</button><small>(Unranked)</small></div></div><div class="chosen-stats" id="chosenStats"></div><section class="chosen-ability ability-section" aria-label="Ability details"><h3 id="chosenAbility"></h3><div class="ability-stat-grid" id="chosenAbilityStats"></div></section></section><div class="controls-card"><span><kbd>W A S D</kbd> Move</span><span><kbd>Space</kbd> Hold / release bite</span><span><kbd>J</kbd> Directional dash</span><span><kbd>L</kbd> Ability</span></div></section><section id="creatureMapView" hidden aria-labelledby="creatureMapHeading"><div class="eyebrow">EXPLORE YOUR WORLD</div><h1 id="creatureMapHeading">Creature Map<span>.</span></h1><p class="atlas-intro">Five biomes. Five bosses. Fight each region’s creatures to unlock its boss.</p><div class="creature-atlas" aria-label="Creature world map"><svg class="atlas-land" viewBox="0 0 900 660" role="img" aria-label="Dubtful Desert in the northwest, Grapstine Glaciers northeast, Meckgraw Plains west, Wibki Marshlands east with Tessie Lake, and Venk Volcano in the south"><defs><pattern id="atlasWater" width="38" height="25" patternUnits="userSpaceOnUse"><path d="M0 14q10-6 20 0t20 0" fill="none" stroke="#87c2c0" stroke-opacity=".12"/></pattern><filter id="atlasShadow"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-opacity=".3"/></filter></defs><rect width="900" height="660" rx="22" fill="#16383d"/><rect width="900" height="660" rx="22" fill="url(#atlasWater)"/><g filter="url(#atlasShadow)" stroke="#e2d9ac" stroke-opacity=".4" stroke-width="2"><path d="M110 58Q180 12 318 52L440 115 415 263 334 310 82 284 46 172Z" fill="#a88e56" opacity=".32"/><path d="M440 115L527 48 690 28 815 95 856 238 752 292 609 260 525 304 415 263Z" fill="#9dbbb9"/><path d="M82 284L213 269 334 310 415 263 525 304 496 430 389 469 195 482 57 415Z" fill="#6f934d"/><path d="M525 304L609 260 752 292 856 238 874 404 781 517 627 495 496 430Z" fill="#3c755e"/><path d="M195 482L389 469 496 430 627 495 781 517 714 601 538 634 365 609 257 635 126 559Z" fill="#7c5547" opacity=".32"/></g><g fill="none" stroke="#f0e3b2" stroke-opacity=".19" stroke-width="2"><path d="M90 135q70-70 140-10t150-5M81 167q70-70 140-10t150-5M70 200q70-70 140-10t150-5"/><path d="M99 374q90-35 160 0t170-30M100 399q90-35 160 0t170-30"/><path d="M543 341q90-48 180 0t105-30M528 374q90-48 180 0t105-30M538 404q90-48 180 0t105-30"/></g><g fill="#e4efde" opacity=".5"><path d="m558 145 24-44 27 44-13-8-13 8-11-8ZM625 123l30-50 34 50-17-9-16 9-15-9ZM717 157l29-48 30 48-15-9-14 9-14-9Z"/></g><path d="M680 349q48-29 92 3t-3 71q-16 34-72 13t-17-87" fill="#306e81" stroke="#99c9b2" stroke-width="2"/><path d="M703 362q25-13 44 1M705 420q20 11 41 0" stroke="#a1d8d8" stroke-opacity=".35" fill="none"/><g stroke="#263d32" stroke-width="3" opacity=".5"><path d="m564 399 3-20m-3 8-9-8m12 3 8-8m223 104 3-25m-3 13-9-9m12 2 8-9m-184-18 3-24m-3 12-8-10m11 3 9-8"/></g><path d="m404 577 59-88 73 99-46-19-25 12-26-11Z" fill="#342e30" opacity=".6"/><path d="m452 505 11-16 14 20-12 7Z" fill="#e58d5e"/><g fill="#b8ccc0" font-family="system-ui" text-anchor="middle"><text x="52" y="570" font-size="11" letter-spacing="3">N</text><path d="m52 580-6 17 6-5 6 5Z" fill="#b8ccc0"/><text x="52" y="618" font-size="9">S</text></g></svg>
@@ -529,8 +586,8 @@ function showView(view){if(view==='dev')view='championships';
  $('cardGameView').hidden=gameMode!=='cards'||view!=='home';view=view==='inbox'&&!isDev?'home':view;$('championshipsView').hidden=view!=='championships';$('feedbackView').hidden=view!=='feedback';$('inboxView').hidden=view!=='inbox';$('cpuView').hidden=view!=='home'||gameMode==='cards';$('tuneView').hidden=view!=='tune';$('creatureMapView').hidden=view!=='creatureMap';for(const [id,name] of [['creatureMapTab','creatureMap'],['homeTab','home'],['championshipsTab','championships'],['cpuTab','cpu'],['tuneTab','tune'],['feedbackTab','feedback'],['inboxTab','inbox']]){$(id).classList.toggle('active',name===view);if(name===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}if(view==='home')loadRatingLeaderboard();if(view==='championships')loadChampionships();if(view==='tune')loadTuneIn();if(view==='inbox')loadInbox()}
 
 $('championshipsTab').onclick=()=>showView('championships');
-$('homeTab').onclick=()=>showView('home');
-document.querySelector('.brand').onclick=event=>{event.preventDefault();if(gameMode==='live'||gameMode==='cards')showView('home');else if(account)showGameMode('picker','modeHeading')};
+$('homeTab').onclick=()=>{showView('home');if(gameMode==='cards')cardBeta.goHome()};
+document.querySelector('.brand').onclick=event=>{event.preventDefault();if(gameMode==='cards')$('homeTab').click();else if(gameMode==='live')showView('home');else if(account)showGameMode('picker','modeHeading')};
 $('cpuTab').onclick=()=>{showView('home');if(gameMode==='cards'){cardBeta.startCpu();return}if(chosenFighter!==null)openCpuRoom();else notice('Choose your fighter first.')};$('tuneTab').onclick=()=>showView('tune');$('refreshLive').onclick=loadTuneIn;$('refreshChampionships').onclick=loadChampionships;
 let inboxOffset=0,inboxRequest=0;
 async function loadInbox(append=false){

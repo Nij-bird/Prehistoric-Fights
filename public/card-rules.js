@@ -66,7 +66,7 @@ function cardKnockout(battle, side) {
   const card = activeBattleCard(team);
   if (card.hp > 0) return false;
   battle.log.push(battleCardName(card) + ' was knocked out.');
-  team.active++;
+  team.active = team.cards.findIndex(fighter => fighter.hp > 0);
   if (!activeBattleCard(team)) battle.winner = side === 'player' ? 'cpu' : 'player';
   else battle.log.push(battleCardName(activeBattleCard(team)) + ' enters the battle.');
   return true;
@@ -138,4 +138,16 @@ export function cardMoveWait(team, index) {
 export function isCardDeck(deck) {
   return Array.isArray(deck) && deck.length === 3 && new Set(deck).size === 3 &&
     deck.every(id => cardStarterCards.some(card => card.id === id));
+}
+
+export function switchPlayerCard(battle, index, opening = false) {
+  if (battle.winner || battle.side !== 'player' || activeBattleCard(battle.player).stun ||
+      index === battle.player.active || !(battle.player.cards[index]?.hp > 0)) return false;
+  battle.player.active = index;
+  battle.log.push(battleCardName(activeBattleCard(battle.player)) + ' switches in.');
+  if (!opening) {
+    battle.side = 'cpu';
+    beginCardTurn(battle);
+  }
+  return true;
 }
