@@ -88,17 +88,20 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 #cardBattleLog{line-height:1.5;padding-left:1.1rem}
 @media(max-width:580px){#cardBattleMoves{grid-template-columns:1fr}}
 
-#cardGameView .deck-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#cardGameView .deck-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .card-deck-slots,.card-difficulties{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #deckInstructions{min-height:0;margin:10px 0 16px;font-size:.9rem}
 #cardGameHeader .primary{width:auto}
 .card-slot,.card-arena-hand button,.battle-card-face,#cardBattleMoves button{min-width:0;background:#252525;border:1px solid #626262;border-radius:9px;color:#f1f1f1}
 .card-slot{min-height:57px;display:grid;gap:3px;place-content:center;padding:6px;font-size:.82rem;text-align:center;overflow-wrap:anywhere}
 .card-slot:disabled{border-style:dashed;color:#aaa;cursor:default}
-#cardGameView .starter-card{display:grid;align-content:start;gap:5px;padding:7px;font-size:.82rem;text-align:left;overflow-wrap:anywhere}
-#cardGameView .starter-card:disabled{background:#2e2e2e;border-color:#888;cursor:default;opacity:1}
+#cardGameView .starter-card{gap:7px;padding:11px;font-size:.85rem;text-align:left;overflow-wrap:anywhere}
+#cardGameView .starter-card h2{font-size:clamp(1.2rem,2vw,1.75rem)}
+#cardGameView .starter-card h3{margin:0}
+#cardGameView .starter-card [data-card]:disabled{background:#303030;border-color:#777;cursor:default}
+.card-slot[data-filled]{align-content:start;place-content:normal;gap:4px;padding:6px;text-align:left}
+.card-slot img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:5px}
 #cardGameView .starter-card img,.battle-card-face img,.card-arena-hand img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:5px}
-.card-add-label{display:block;padding:4px;border-radius:5px;text-align:center;background:#3a3a3a}
 #cardCpuSetup h2{margin:12px 0}
 .card-difficulties button{padding:8px;background:#292929}
 .card-difficulties small,.card-slot small,.starter-card small,.battle-card-face small,#cardBattleMoves small{display:block;color:#d0d0d0;font-size:.75rem}
@@ -128,7 +131,7 @@ dialog{background:#14251e;color:#fff4d5;border:1px solid #859269;border-radius:1
 #cardBattleMoves button{padding:6px 8px;text-align:left;font-size:.83rem}
 #cardBattleMoves button:disabled{opacity:.55;cursor:default}
 .card-arena-history{font-size:.83rem;margin-top:12px;color:#d1d1d1}
-@media(max-width:880px){#cardGameView .deck-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:590px){#cardGameView .deck-cards{grid-template-columns:1fr}}
 @media(max-width:660px){.card-arena-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-arena-backdrop{grid-area:2/1/3/3;min-height:110px}.card-arena-enemy{grid-area:1/2}.card-arena-player-hand{grid-area:3/1}.card-arena-player{grid-area:3/2}.card-arena-actions{grid-area:4/1/5/3}#cardBattleMoves{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style><link rel="stylesheet" href="/creature-map.css"><script src="/creature-map.js" defer></script><link rel="stylesheet" href="/qol.css"><script src="/qol.js" defer></script></head><body><canvas id="scene"></canvas><canvas id="world"></canvas><section id="menu" aria-label="Game lobby"><header class="topbar"><a class="brand" href="#" aria-label="Prehistoric Fights home"><span class="brand-mark">PF</span><span>PREHISTORIC<span class="brand-sub">FIGHTS / ONLINE ARENA</span></span><span class="version-tag">V 2.0</span></a><div class="account-block"><span class="avatar" aria-hidden="true">V</span><div><small>YOUR ACCOUNT</small><strong id="signedIn">Connecting…</strong><span id="eloAchievementBadge" class="elo-achievement-badge" hidden title="Reached 1200 Elo · permanent achievement" aria-label="1200 Elo achievement">★ 1200+</span></div><button id="changePassword" class="quiet">Change password</button><button id="logout" class="quiet">Log out</button></div></header>
 <main id="modePicker" class="mode-page" aria-labelledby="modeHeading" hidden>

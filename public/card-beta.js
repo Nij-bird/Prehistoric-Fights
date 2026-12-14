@@ -32,6 +32,11 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
     return image;
   }
 
+  function compactStats(card) {
+    const stats = cardBattleRoster[card.id];
+    return card.stars + ' ★ · ' + stats.hp + ' HP · ' + stats.attack + ' ATK';
+  }
+
   function loadCardDeck() {
     try {
       const saved = JSON.parse(localStorage.getItem(deckStorageKey()));
@@ -49,12 +54,15 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
     $('deckCount').textContent = 'Your deck · ' + cardDeck.filter(Boolean).length + ' / 3';
     $('deckInstructions').textContent = message || 'Add three cards. Tap a filled slot to remove its card.';
     $('cardDeckSlots').replaceChildren(...cardDeck.map((id,index) => {
-      const button = makeElement('button',id ? cardInfo(id).name : 'Empty slot ' + (index + 1));
+      const button = makeElement('button');
       button.type = 'button';
       button.className = 'card-slot';
       button.disabled = !id;
       if (id) {
-        button.append(makeElement('small','Remove'));
+        const card = cardInfo(id);
+        button.dataset.filled = 'true';
+        button.append(cardPortrait(id,'175px'),makeElement('strong',card.name),
+          makeElement('small',compactStats(card)),makeElement('small','Remove'));
         button.setAttribute('aria-label','Remove ' + cardInfo(id).name + ' from slot ' + (index + 1));
         button.onclick = () => {
           if (!isOpen()) return;
@@ -62,6 +70,8 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
           saveDeck();
           $('deckCards').querySelector('[data-card="' + id + '"]').focus();
         };
+      } else {
+        button.textContent = 'Empty slot ' + (index + 1);
       }
       return button;
     }));
@@ -87,14 +97,39 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
   function createStarterCard(card) {
     const data = cardBattleRoster[card.id];
     const button = makeElement('button');
-    const label = makeElement('span');
-    button.type = 'button';
-    button.className = 'starter-card';
-    button.dataset.card = card.id;
-    label.className = 'card-add-label';
-    button.append(cardPortrait(card.id,'175px'),makeElement('strong',card.name),
-      makeElement('small',card.stars + ' ★ · ' + data.hp + ' HP · ' + data.attack + ' ATK'),label);
-    button.onclick = () => {
+    const article = makeElement('article');
+    const details = makeElement('dl');
+    const passive = makeElement('p');
+    const moves = makeElement('ul');
+    const add = makeElement('button');
+    article.className = 'starter-card';
+    details.className = 'starter-card-stats';
+    for (const [title,value] of [['HP',data.hp.toLocaleString('en-US')],['Attack',data.attack],['Biome',card.biome]]) {
+      const stat = makeElement('div');
+      stat.append(makeElement('dt',title),makeElement('dd',value));
+      details.append(stat);
+    }
+    passive.append(makeElement('strong',data.passive + '. '),document.createTextNode(data.passiveText));
+    for (const move of data.moves) {
+      const row = makeElement('li');
+      const header = makeElement('div');
+      const reload = makeElement('span',move.reload ? move.reload + '-turn reload' : 'No reload');
+      header.className = 'starter-move-header';
+      reload.className = 'starter-move-reload';
+      header.append(makeElement('strong',move.name),reload);
+      row.append(header,makeElement('p',move.text));
+      moves.append(row);
+    }
+
+    add.type = 'button';
+    add.dataset.card = card.id;
+    add.className = 'deck-card';
+    add.append(makeElement('span'));
+    article.append(makeElement('h2',card.name),
+      makeElement('small',card.stars + ' ★ · ' + card.rarity),
+      cardPortrait(card.id,'(max-width: 590px) 90vw, 310px'),
+      details,makeElement('h3','Passive'),passive,makeElement('h3','Moves'),moves,add);
+    article.onclick = () => {
       if (!isOpen() || cardDeck.includes(card.id)) return;
       const slot = cardDeck.indexOf(null);
       if (slot < 0) {
@@ -105,7 +140,7 @@ export function initCardBeta({element:$, getAccount, isOpen, request, showHome})
       saveDeck();
       $('cardDeckSlots').children[slot].focus();
     };
-    return button;
+    return article;
   }
 
   let room = null;
